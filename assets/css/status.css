@@ -1,0 +1,2324 @@
+/* ============================================================================
+ * @file    web/assets/css/status.css
+ * @module  css/status
+ * @depends assets/css/tokens.css, assets/css/base.css, assets/css/components.css
+ *
+ * 状态监测页（web/status/index.html）与服务细分页（web/services/index.html）的专属样式。
+ *
+ * ── 约定（给 HTML / JS 作者）────────────────────────────────────────────────
+ * 1) 状态色一律通过「状态令牌」传递，不要在元素上直接写颜色：
+ *      容器写  data-status="operational | degraded_performance | partial_outage |
+ *                           major_outage | under_maintenance | unknown"
+ *      事件写  data-status="investigating | identified | monitoring | resolved |
+ *                           scheduled | in_progress | verifying | completed"
+ *      影响写  data-impact="none | minor | major | critical | maintenance"
+ *      柱条写  data-level="ok | warn | degraded | down | empty"（口径见 STATUS-MODEL §5）
+ *    这些属性只设置私有自定义属性（--st / --st-soft / --impact / --bar），
+ *    子元素继承即可自动染色；也可直接写在 .status-pill / .status-dot 上单独覆盖。
+ * 2) 类名采用 BEM：块 __ 元素 -- 修饰。下列块名是跨文件契约，JS 侧不要再改名。
+ * 3) 颜色只能来自 tokens.css；本文件不出现任何颜色字面量（只用 var() 与 transparent）。
+ * ========================================================================== */
+
+/* ============================================================================
+ * 1. 状态令牌（唯一的状态 → 颜色映射层）
+ * ========================================================================== */
+
+[data-status="operational"],
+.status-pill--operational,
+.is-operational {
+  --st: var(--status-ok);
+  --st-soft: var(--status-ok-soft);
+}
+
+[data-status="degraded_performance"],
+.status-pill--degraded_performance,
+.is-degraded_performance {
+  --st: var(--status-warn);
+  --st-soft: var(--status-warn-soft);
+}
+
+[data-status="partial_outage"],
+.status-pill--partial_outage,
+.is-partial_outage {
+  --st: var(--status-degraded);
+  --st-soft: var(--status-degraded-soft);
+}
+
+[data-status="major_outage"],
+.status-pill--major_outage,
+.is-major_outage {
+  --st: var(--status-down);
+  --st-soft: var(--status-down-soft);
+}
+
+[data-status="under_maintenance"],
+.status-pill--under_maintenance,
+.is-under_maintenance {
+  --st: var(--status-maintenance);
+  --st-soft: var(--status-maintenance-soft);
+}
+
+[data-status="unknown"] {
+  --st: var(--status-unknown);
+  --st-soft: var(--status-unknown-soft);
+}
+
+/* 事件生命周期：与组件状态共用 --st，但语义独立，故单独给一组默认值兜底 */
+[data-status="investigating"],
+[data-status="identified"],
+[data-status="monitoring"],
+[data-status="resolved"],
+[data-status="scheduled"],
+[data-status="in_progress"],
+[data-status="verifying"],
+[data-status="completed"] {
+  --st: var(--status-maintenance);
+  --st-soft: var(--status-maintenance-soft);
+}
+
+[data-status="investigating"] { --st: var(--status-down);       --st-soft: var(--status-down-soft); }
+[data-status="identified"]   { --st: var(--status-degraded);   --st-soft: var(--status-degraded-soft); }
+[data-status="monitoring"]   { --st: var(--status-warn);       --st-soft: var(--status-warn-soft); }
+[data-status="resolved"]     { --st: var(--status-ok);         --st-soft: var(--status-ok-soft); }
+[data-status="completed"]    { --st: var(--status-ok);         --st-soft: var(--status-ok-soft); }
+
+/* 影响等级 */
+[data-impact="none"]        { --impact: var(--status-ok);          --impact-soft: var(--status-ok-soft); }
+[data-impact="minor"]       { --impact: var(--status-warn);        --impact-soft: var(--status-warn-soft); }
+[data-impact="major"]       { --impact: var(--status-degraded);    --impact-soft: var(--status-degraded-soft); }
+[data-impact="critical"]    { --impact: var(--status-down);        --impact-soft: var(--status-down-soft); }
+[data-impact="maintenance"] { --impact: var(--status-maintenance); --impact-soft: var(--status-maintenance-soft); }
+
+/* ============================================================================
+ * 2. 页面骨架：主区 + 侧栏
+ * ========================================================================== */
+
+.status-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  align-items: start;
+  gap: var(--sp-6);
+  /* 侧栏在窄屏要能落到主区下方，同时避免 grid 子项撑破容器 */
+  min-width: 0;
+}
+
+.status-layout > * {
+  min-width: 0;
+}
+
+.status-layout__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  min-width: 0;
+}
+
+.status-layout__aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+  /* 吸顶时给顶部导航留出高度，否则第一条卡片会被导航遮住 */
+  position: sticky;
+  top: calc(var(--nav-h) + var(--sp-4));
+  max-height: calc(100vh - var(--nav-h) - var(--sp-8));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-bottom: var(--sp-2);
+}
+
+/* 细滚动条：侧栏内部滚动不应抢视觉焦点 */
+.status-layout__aside::-webkit-scrollbar { width: 6px; }
+.status-layout__aside::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: var(--radius-pill);
+}
+.status-layout__aside::-webkit-scrollbar-track { background: transparent; }
+
+/* 主区 / 侧栏里的分组小节 */
+.status-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.status-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.status-section__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-tight);
+  color: var(--text-strong);
+}
+
+.status-section__meta {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 工具条（刷新 / 筛选 / 订阅） */
+.status-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  min-width: 0;
+}
+
+.status-toolbar__spacer { flex: 1 1 auto; }
+
+/* 行内提示条（演示数据、降级说明等） */
+.status-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+
+.status-note svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.status-note--demo {
+  border-color: var(--status-warn);
+  background: var(--status-warn-soft);
+  color: var(--text);
+}
+
+.status-note--error {
+  border-color: var(--status-down);
+  background: var(--status-down-soft);
+  color: var(--text);
+}
+
+/* 空状态 / 错误状态（状态页专用，不复用 components.css 的 .empty） */
+.status-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-10) var(--sp-6);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.status-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-circle);
+  background: var(--bg-muted);
+  color: var(--text-subtle);
+}
+
+.status-empty__icon svg { width: 20px; height: 20px; }
+
+.status-empty__title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+.status-empty__text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  max-width: 46ch;
+}
+
+/* ============================================================================
+ * 3. 整体状态横幅 .status-hero
+ * ========================================================================== */
+
+.status-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-7) var(--sp-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: linear-gradient(140deg, var(--st-soft, var(--bg-subtle)) 0%, var(--surface-card) 58%);
+  box-shadow: var(--shadow-2);
+}
+
+/* 右上角光晕：用状态软色，随状态变化，不额外引入颜色 */
+.status-hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block-start: -55%;
+  inset-inline-end: -12%;
+  width: 460px;
+  height: 460px;
+  border-radius: var(--radius-circle);
+  background: radial-gradient(circle at 50% 50%, var(--st-soft, var(--bg-muted)) 0%, transparent 68%);
+  pointer-events: none;
+}
+
+/* 左侧状态条：小尺寸下比整块背景更容易被看见 */
+.status-hero::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background: var(--st, var(--status-unknown));
+  pointer-events: none;
+}
+
+.status-hero__banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  align-self: flex-start;
+  max-width: 100%;
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--radius-pill);
+  background: var(--st, var(--status-unknown));
+  color: var(--text-inverse);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-tight);
+}
+
+.status-hero__banner .status-dot {
+  background: currentColor;
+  box-shadow: none;
+}
+
+.status-hero__banner-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.status-hero__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(var(--fs-3xl), 3.4vw, var(--fs-5xl));
+  font-weight: var(--fw-black);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--text-strong);
+  text-wrap: balance;
+}
+
+.status-hero__subtitle {
+  margin: 0;
+  max-width: 62ch;
+  font-size: var(--fs-md);
+  line-height: var(--lh-base);
+  color: var(--text-muted);
+}
+
+.status-hero__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-hero__updated {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.status-hero__updated svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  color: var(--text-subtle);
+}
+
+/* 更新时间刚刷新时闪一下，让用户确信数据是新的（JS 加 .is-fresh 后移除） */
+.status-hero__updated.is-fresh {
+  color: var(--text);
+  animation: status-pulse var(--dur-slow) var(--ease-out);
+}
+
+.status-hero__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+/* 紧凑变体：services 页顶部只保留一行摘要 */
+.status-hero--compact {
+  padding: var(--sp-5) var(--sp-6);
+  border-radius: var(--radius-lg);
+  gap: var(--sp-3);
+}
+
+.status-hero--compact .status-hero__title {
+  font-size: clamp(var(--fs-2xl), 2.4vw, var(--fs-3xl));
+}
+
+/* ============================================================================
+ * 4. 状态药丸 / 圆点
+ * ========================================================================== */
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: 100%;
+  padding: 3px var(--sp-3) 3px var(--sp-2);
+  border: 1px solid var(--st, var(--status-unknown));
+  border-radius: var(--radius-pill);
+  background: var(--st-soft, var(--status-unknown-soft));
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  line-height: 1.5;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-pill__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 严重中断需要压过其他状态，否则红字在浅底上不够醒目 */
+.status-pill[data-status="major_outage"],
+.status-pill.is-major_outage {
+  background: var(--status-down);
+  color: var(--text-inverse);
+  border-color: var(--status-down);
+}
+
+.status-pill--sm {
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-2xs);
+}
+
+.status-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-circle);
+  background: var(--st, var(--status-unknown));
+  box-shadow: 0 0 0 3px var(--st-soft, var(--status-unknown-soft));
+}
+
+.status-dot--lg {
+  width: 10px;
+  height: 10px;
+}
+
+/* 进行中的事件给圆点加呼吸，暗示「还在变化」 */
+.status-dot.is-live {
+  animation: status-blink 2s var(--ease-in-out) infinite;
+}
+
+/* 图例 */
+.legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.legend__swatch {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-xs);
+  background: var(--st, var(--status-unknown));
+}
+
+.legend__label {
+  overflow-wrap: anywhere;
+}
+
+.legend--bordered {
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+
+/* ============================================================================
+ * 5. 分组卡片 .group-card
+ * ========================================================================== */
+
+.group-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+  scroll-margin-top: calc(var(--nav-h) + var(--sp-4));
+}
+
+.group-card:target {
+  border-color: var(--brand-600);
+  box-shadow: var(--shadow-focus);
+}
+
+.group-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+}
+
+.group-card__title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.group-card__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-tight);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.group-card__count {
+  flex: 0 0 auto;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.group-card__status {
+  flex: 0 0 auto;
+}
+
+.group-card__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.group-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-5);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* ============================================================================
+ * 6. 组件行 .component-row
+ * ========================================================================== */
+
+.component-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "main meta"
+    "bars bars";
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  width: 100%;
+  margin: 0;
+  padding: var(--sp-3) var(--sp-5);
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+  scroll-margin-top: calc(var(--nav-h) + var(--sp-4));
+}
+
+.component-row:last-child { border-bottom: 0; }
+
+.component-row:hover {
+  background: var(--surface-hover);
+  box-shadow: inset 3px 0 0 0 var(--st, var(--status-unknown));
+}
+
+.component-row:focus-visible {
+  outline: 2px solid var(--brand-600);
+  outline-offset: -2px;
+  background: var(--surface-hover);
+}
+
+.component-row[aria-expanded="true"],
+.component-row.is-open {
+  background: var(--surface-hover);
+  box-shadow: inset 3px 0 0 0 var(--st, var(--status-unknown));
+}
+
+.component-row:target {
+  box-shadow: inset 3px 0 0 0 var(--brand-600);
+}
+
+.component-row[aria-disabled="true"],
+.component-row:disabled {
+  cursor: default;
+  opacity: .6;
+}
+
+.component-row[aria-disabled="true"]:hover,
+.component-row:disabled:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+.component-row__main {
+  grid-area: main;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.component-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.component-row__name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.component-row__desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* 展开指示箭头：JS 只切 aria-expanded，箭头自动旋转 */
+.component-row__chevron {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--text-subtle);
+  transition: transform var(--dur-base) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.component-row__chevron svg {
+  width: 16px;
+  height: 16px;
+}
+
+.component-row:hover .component-row__chevron { color: var(--text-muted); }
+
+.component-row[aria-expanded="true"] .component-row__chevron,
+.component-row.is-open .component-row__chevron {
+  transform: rotate(180deg);
+  color: var(--text);
+}
+
+.component-row__meta {
+  grid-area: meta;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.component-row__latency {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 62px;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+/* 延迟按 format.js 的 latencyLevel() 分级染色 */
+.component-row__latency[data-level="good"] { color: var(--status-ok); }
+.component-row__latency[data-level="fair"] { color: var(--status-warn); }
+.component-row__latency[data-level="poor"] { color: var(--status-degraded); }
+.component-row__latency[data-level="bad"]  { color: var(--status-down); }
+
+.component-row__uptime {
+  min-width: 72px;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.component-row__bars {
+  grid-area: bars;
+  min-width: 0;
+}
+
+/* ============================================================================
+ * 7. Uptime Bar（90 天柱条，口径见 STATUS-MODEL §5）
+ * ========================================================================== */
+
+.uptime-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.uptime-bars__bar {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 2px;
+  max-width: 12px;
+  border-radius: 1px;
+  background: var(--bar, var(--status-unknown));
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    filter var(--dur-fast) var(--ease-out);
+}
+
+.uptime-bars__bar:hover {
+  transform: scaleY(1.08);
+  filter: brightness(1.12);
+}
+
+/* 用 outline 而不是 box-shadow：强制色模式下 box-shadow 会被丢弃，outline 会被系统色接管 */
+.uptime-bars__bar:focus-visible {
+  outline: 2px solid var(--brand-600);
+  outline-offset: 1px;
+  transform: scaleY(1.08);
+  filter: brightness(1.12);
+}
+
+.uptime-bars__bar[data-level="ok"]       { --bar: var(--status-ok); }
+.uptime-bars__bar[data-level="warn"]     { --bar: var(--status-warn); }
+.uptime-bars__bar[data-level="degraded"] { --bar: var(--status-degraded); }
+.uptime-bars__bar[data-level="down"]     { --bar: var(--status-down); }
+.uptime-bars__bar[data-level="empty"],
+.uptime-bars__bar[data-level="null"]     { --bar: var(--status-unknown-soft); }
+
+/* 兼容：JS 若直接把组件状态写到柱条上 */
+.uptime-bars__bar[data-status="operational"]          { --bar: var(--status-ok); }
+.uptime-bars__bar[data-status="degraded_performance"] { --bar: var(--status-warn); }
+.uptime-bars__bar[data-status="partial_outage"]       { --bar: var(--status-degraded); }
+.uptime-bars__bar[data-status="major_outage"]         { --bar: var(--status-down); }
+.uptime-bars__bar[data-status="under_maintenance"]    { --bar: var(--status-maintenance); }
+
+/* 无采样的日子画成描边空柱，避免被误读成「100% 正常」 */
+.uptime-bars__bar[data-level="empty"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+/* 读屏专用文本：柱条本身无文字，靠它播报「日期 + 可用率」 */
+.uptime-bars__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 当天（最后一根）描一道细边，方便和「今天」刻度对齐 */
+.uptime-bars__bar:last-child {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+/* CSS 原生 tooltip：用 data-tip 即可（JS 不额外建 DOM 也能有提示）。
+   注意：.group-card 有 overflow:hidden，首/末根的提示可能被卡片边缘裁掉，
+   需要精确贴边时 JS 用 data-tip-align="start|end" 或改用 fixed 定位的自定义 tooltip。 */
+.uptime-bars__bar[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: var(--z-sticky);
+  inset-block-end: calc(100% + 6px);
+  inset-inline-start: 50%;
+  transform: translateX(-50%) translateY(2px);
+  width: max-content;
+  max-width: 220px;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+  font-size: var(--fs-2xs);
+  line-height: 1.5;
+  white-space: pre-line;
+  text-align: start;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+.uptime-bars__bar[data-tip-align="start"]::after {
+  inset-inline-start: 0;
+  transform: translateY(2px);
+}
+
+.uptime-bars__bar[data-tip-align="end"]::after {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  transform: translateY(2px);
+}
+
+.uptime-bars__bar[data-tip]:hover::after,
+.uptime-bars__bar[data-tip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+.uptime-bars__bar[data-tip-align="start"]:hover::after,
+.uptime-bars__bar[data-tip-align="start"]:focus-visible::after,
+.uptime-bars__bar[data-tip-align="end"]:hover::after,
+.uptime-bars__bar[data-tip-align="end"]:focus-visible::after {
+  transform: translateY(0);
+}
+
+/* 两端刻度：90 天前 / 今天 */
+.uptime-bars__axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+  font-size: var(--fs-2xs);
+  color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.uptime-bars--sm { height: 20px; gap: 1px; }
+
+/* ============================================================================
+ * 8. 展开区 .component-detail
+ * ========================================================================== */
+
+.component-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-5) var(--sp-5) var(--sp-6);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  animation: status-reveal var(--dur-base) var(--ease-out);
+}
+
+.component-detail[hidden] { display: none; }
+
+.component-detail__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.component-detail__title {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+.component-detail__hint {
+  font-size: var(--fs-2xs);
+  color: var(--text-subtle);
+}
+
+.component-detail__block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+/* 四个 uptime 数字 */
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.metrics-grid__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  min-width: 0;
+}
+
+.metrics-grid__value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-tight);
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-tight);
+  white-space: nowrap;
+}
+
+.metrics-grid__label {
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  letter-spacing: var(--tracking-wide);
+}
+
+/* 可用率低于 100 时用状态色提示，避免用户逐个读数字 */
+.metrics-grid__item[data-status="degraded_performance"] .metrics-grid__value { color: var(--status-warn); }
+.metrics-grid__item[data-status="partial_outage"] .metrics-grid__value       { color: var(--status-degraded); }
+.metrics-grid__item[data-status="major_outage"] .metrics-grid__value         { color: var(--status-down); }
+
+/* 响应时间图（SVG 或 canvas 均可） */
+.rt-chart {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+.rt-chart__canvas,
+.rt-chart svg {
+  display: block;
+  width: 100%;
+  height: 160px;
+}
+
+.rt-chart svg { overflow: visible; }
+
+.rt-chart__grid {
+  stroke: var(--border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.rt-chart__axis-line {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.rt-chart__area {
+  fill: var(--st-soft, var(--status-ok-soft));
+  opacity: .7;
+}
+
+.rt-chart__line {
+  fill: none;
+  stroke: var(--st, var(--brand-600));
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.rt-chart__dot {
+  fill: var(--st, var(--brand-600));
+  stroke: var(--surface-card);
+  stroke-width: 2;
+}
+
+.rt-chart__threshold {
+  stroke: var(--status-warn);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.rt-chart__tick {
+  fill: var(--text-subtle);
+  font-size: 10px;
+  font-family: var(--font-mono);
+}
+
+.rt-chart__empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-xs);
+  color: var(--text-subtle);
+}
+
+.rt-chart__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 最近事件（展开区里的精简列表） */
+.component-detail__events {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.component-detail__event {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  font-size: var(--fs-xs);
+  min-width: 0;
+}
+
+.component-detail__event-time {
+  flex: 0 0 auto;
+  color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.component-detail__event-title {
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.component-detail__event-badge { margin-inline-start: auto; flex: 0 0 auto; }
+
+/* ============================================================================
+ * 9. 事件卡 .incident-card / .incident-update
+ * ========================================================================== */
+
+.incident-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--st, var(--status-maintenance));
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-1);
+  min-width: 0;
+  scroll-margin-top: calc(var(--nav-h) + var(--sp-4));
+}
+
+.incident-card:hover {
+  border-color: var(--border-strong);
+  border-inline-start-color: var(--st, var(--status-maintenance));
+}
+
+.incident-card:target {
+  box-shadow: var(--shadow-focus);
+}
+
+.incident-card--resolved {
+  background: var(--bg-subtle);
+  box-shadow: none;
+}
+
+.incident-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2) var(--sp-3);
+  min-width: 0;
+}
+
+.incident-card__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-snug);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.incident-card__title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.incident-card__title a:hover { text-decoration: underline; }
+
+.incident-card__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.incident-card__meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.incident-card__meta-item svg {
+  width: 13px;
+  height: 13px;
+  color: var(--text-subtle);
+}
+
+.incident-card__components {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.incident-card__component {
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  line-height: 1.7;
+  font-family: var(--font-mono);
+}
+
+.incident-card__body {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-base);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.incident-card__body > :first-child { margin-top: 0; }
+.incident-card__body > :last-child { margin-bottom: 0; }
+
+.incident-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* 事件状态徽章 */
+.incident-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: 0 0 auto;
+  padding: 1px var(--sp-2);
+  border: 1px solid var(--st, var(--status-maintenance));
+  border-radius: var(--radius-sm);
+  background: var(--st-soft, var(--status-maintenance-soft));
+  color: var(--text);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-medium);
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.incident-badge svg {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+}
+
+.incident-badge--impact {
+  border-color: var(--impact, var(--status-unknown));
+  background: var(--impact-soft, var(--status-unknown-soft));
+  border-radius: var(--radius-pill);
+  padding-inline: var(--sp-2) var(--sp-3);
+}
+
+.incident-badge--impact::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-circle);
+  background: var(--impact, var(--status-unknown));
+}
+
+/* 时间线：一条竖线串起所有 update */
+.incident-card__timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0 0 0 var(--sp-4);
+  list-style: none;
+  position: relative;
+}
+
+.incident-card__timeline::before {
+  content: "";
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 3px;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+}
+
+.incident-update {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2) 0 var(--sp-3);
+  min-width: 0;
+}
+
+.incident-update::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(var(--sp-2) + 4px);
+  inset-inline-start: calc(-1 * var(--sp-4));
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-circle);
+  background: var(--step, var(--border-strong));
+  /* 用卡片底色描一圈，竖线穿过圆点时不会「粘」在一起 */
+  box-shadow: 0 0 0 2px var(--surface-card);
+}
+
+.incident-update[data-state="done"]    { --step: var(--status-ok); }
+.incident-update[data-state="current"] { --step: var(--st, var(--brand-600)); }
+.incident-update[data-state="pending"] { --step: var(--border-strong); opacity: .72; }
+
+.incident-update:last-child { padding-bottom: 0; }
+
+.incident-update__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  min-width: 0;
+}
+
+.incident-update__status {
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  color: var(--st, var(--text));
+}
+
+.incident-update__time {
+  font-size: var(--fs-2xs);
+  color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.incident-update__author {
+  font-size: var(--fs-2xs);
+  color: var(--text-subtle);
+}
+
+.incident-update__author::before { content: "· "; }
+
+.incident-update__body {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-base);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* ============================================================================
+ * 10. 维护卡 .maintenance-card
+ * ========================================================================== */
+
+.maintenance-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--st, var(--status-maintenance));
+  border-radius: var(--radius-lg);
+  background: linear-gradient(160deg, var(--st-soft, var(--status-maintenance-soft)) 0%, var(--surface-card) 55%);
+  box-shadow: var(--shadow-1);
+  min-width: 0;
+}
+
+.maintenance-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2) var(--sp-3);
+  min-width: 0;
+}
+
+.maintenance-card__icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--st-soft, var(--status-maintenance-soft));
+  color: var(--st, var(--status-maintenance));
+}
+
+.maintenance-card__icon svg { width: 16px; height: 16px; }
+
+.maintenance-card__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-snug);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.maintenance-card__window {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.maintenance-card__window svg {
+  width: 14px;
+  height: 14px;
+  color: var(--text-subtle);
+}
+
+.maintenance-card__countdown {
+  margin-inline-start: auto;
+  font-family: var(--font-mono);
+  color: var(--st, var(--status-maintenance));
+}
+
+.maintenance-card__body {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-base);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.maintenance-card--past {
+  background: var(--bg-subtle);
+  opacity: .86;
+}
+
+/* ============================================================================
+ * 11. 服务明细表 .services-table（services 页）
+ * ========================================================================== */
+
+.services-table-wrap {
+  /* 表头实际高度；分组分隔行用它做 sticky 偏移，避免写死像素 */
+  --services-head-h: 34px;
+  position: relative;
+  width: 100%;
+  max-height: min(72vh, 880px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-1);
+  scrollbar-gutter: stable;
+}
+
+.services-table-wrap::-webkit-scrollbar { width: 10px; height: 10px; }
+.services-table-wrap::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--surface-card);
+}
+.services-table-wrap::-webkit-scrollbar-track { background: transparent; }
+
+.services-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.services-table caption {
+  caption-side: top;
+  padding: var(--sp-3) var(--sp-4);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  text-align: start;
+}
+
+.services-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-align: start;
+  white-space: nowrap;
+}
+
+/* 排序按钮（表头内），键盘可达 */
+.services-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+}
+
+.services-table__sort:hover { color: var(--text); }
+
+.services-table__sort:focus-visible {
+  outline: 2px solid var(--brand-600);
+  outline-offset: 2px;
+}
+
+.services-table__sort[aria-sort="ascending"]::after  { content: "▲"; font-size: 8px; }
+.services-table__sort[aria-sort="descending"]::after { content: "▼"; font-size: 8px; }
+
+.services-table tbody td {
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+  background: inherit;
+}
+
+.services-table tbody tr {
+  background: var(--surface-card);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.services-table tbody tr:nth-child(even) { background: var(--bg-subtle); }
+
+.services-table tbody tr:hover { background: var(--surface-hover); }
+
+.services-table tbody tr:focus-within {
+  background: var(--surface-hover);
+  box-shadow: inset 3px 0 0 0 var(--brand-600);
+}
+
+.services-table tbody tr.is-selected {
+  background: var(--st-soft, var(--status-ok-soft));
+  box-shadow: inset 3px 0 0 0 var(--st, var(--brand-600));
+}
+
+.services-table tbody tr:last-child td { border-bottom: 0; }
+
+/* 分组分隔行 */
+.services-table__group-row td {
+  position: sticky;
+  top: var(--services-head-h);
+  z-index: 1;
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--bg-muted);
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-wide);
+}
+
+/* 列宽：状态列固定，数字列等宽，名称列吃掉剩余空间 */
+.services-table__col-name { min-width: 200px; }
+.services-table__col-status { width: 132px; }
+.services-table__col-uptime { width: 104px; }
+.services-table__col-latency { width: 96px; }
+.services-table__col-num { width: 88px; }
+.services-table__col-action { width: 56px; }
+
+.services-table th.services-table__col-status,
+.services-table td.services-table__col-status { width: 132px; }
+
+.services-table__name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.services-table__name-text {
+  font-weight: var(--fw-medium);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.services-table__desc {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 42ch;
+}
+
+.services-table__num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.services-table__num--strong { color: var(--text); }
+
+.services-table__status { white-space: nowrap; }
+
+.services-table__actions {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.services-table__action {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.services-table__action:hover {
+  border-color: var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.services-table__action:focus-visible {
+  outline: 2px solid var(--brand-600);
+  outline-offset: 1px;
+}
+
+.services-table__action svg { width: 15px; height: 15px; }
+
+/* 首列吸附（窄屏横向滚动时仍能看到组件名） */
+.services-table--sticky-first th:first-child,
+.services-table--sticky-first td:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  box-shadow: 1px 0 0 0 var(--border);
+}
+
+.services-table--sticky-first thead th:first-child {
+  z-index: 3;
+  background: var(--bg-subtle);
+}
+
+.services-table--sticky-first tbody tr td:first-child { background: inherit; }
+
+/* 表内嵌 mini 柱条（90 天压缩成 1 行） */
+.services-table .uptime-bars { height: 16px; min-width: 120px; }
+
+/* ============================================================================
+ * 12. 订阅框 .subscribe-box
+ * ========================================================================== */
+
+.subscribe-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-1);
+  min-width: 0;
+}
+
+.subscribe-box__title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--text-strong);
+}
+
+.subscribe-box__title svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+}
+
+.subscribe-box__desc {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-base);
+  color: var(--text-muted);
+}
+
+.subscribe-box__form {
+  display: flex;
+  align-items: stretch;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.subscribe-box__field {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.subscribe-box__input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.subscribe-box__input::placeholder { color: var(--text-subtle); }
+
+.subscribe-box__input:hover { border-color: var(--text-subtle); }
+
+.subscribe-box__input:focus {
+  outline: none;
+  border-color: var(--brand-600);
+  box-shadow: var(--shadow-focus);
+}
+
+.subscribe-box__input:disabled {
+  background: var(--bg-muted);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.subscribe-box__input[aria-invalid="true"] {
+  border-color: var(--status-down);
+  box-shadow: 0 0 0 3px var(--status-down-soft);
+}
+
+.subscribe-box__msg {
+  margin: 0;
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--text-muted);
+  min-height: 1.4em;
+}
+
+.subscribe-box__msg[data-tone="error"]   { color: var(--status-down); }
+.subscribe-box__msg[data-tone="success"] { color: var(--status-ok); }
+
+.subscribe-box.is-success {
+  border-color: var(--status-ok);
+  background: linear-gradient(160deg, var(--status-ok-soft) 0%, var(--surface-card) 60%);
+}
+
+.subscribe-box.is-error { border-color: var(--status-down); }
+
+.subscribe-box__hint {
+  font-size: var(--fs-2xs);
+  color: var(--text-subtle);
+  line-height: var(--lh-snug);
+}
+
+/* ============================================================================
+ * 13. 首屏骨架 .status-skeleton
+ * ========================================================================== */
+
+.status-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.status-skeleton[hidden] { display: none; }
+
+.status-skeleton__hero {
+  height: 148px;
+  border-radius: var(--radius-xl);
+}
+
+.status-skeleton__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+}
+
+.status-skeleton__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.status-skeleton__bar {
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-muted);
+  background-image: linear-gradient(
+    90deg,
+    var(--bg-muted) 0%,
+    var(--bg-subtle) 40%,
+    var(--bg-muted) 80%
+  );
+  background-size: 240% 100%;
+  background-repeat: no-repeat;
+  animation: status-shimmer 1.4s var(--ease-in-out) infinite;
+}
+
+.status-skeleton__bar--title { width: 34%; height: 16px; }
+.status-skeleton__bar--line  { width: 100%; }
+.status-skeleton__bar--short { width: 18%; }
+.status-skeleton__bar--pill  { width: 88px; height: 20px; border-radius: var(--radius-pill); }
+.status-skeleton__bar--bars  { width: 100%; height: 28px; border-radius: var(--radius-xs); }
+.status-skeleton__bar--num   { width: 64px; height: 24px; }
+.status-skeleton__bar--grow  { flex: 1 1 auto; }
+
+.status-skeleton__spacer { flex: 1 1 auto; }
+
+.status-skeleton__metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.status-skeleton__metric {
+  height: 62px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-muted);
+  background-image: linear-gradient(
+    90deg,
+    var(--bg-muted) 0%,
+    var(--bg-subtle) 40%,
+    var(--bg-muted) 80%
+  );
+  background-size: 240% 100%;
+  background-repeat: no-repeat;
+  animation: status-shimmer 1.4s var(--ease-in-out) infinite;
+}
+
+/* 骨架屏不阻断读屏：容器上写 aria-busy="true" + aria-live，节点本身隐藏 */
+.status-skeleton [aria-hidden="true"] { pointer-events: none; }
+
+/* ============================================================================
+ * 14. 状态页内的按钮（自带一份最小外观）
+ *    理由：状态页是密集型界面，按钮尺寸比官网大按钮更紧；同时保证
+ *    components.css 缺失或类名不一致时状态页仍可用。
+ * ========================================================================== */
+
+:is(.status-hero, .subscribe-box, .status-toolbar, .status-section, .status-empty)
+  :is(.btn, .status-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  height: 36px;
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+:is(.status-hero, .subscribe-box, .status-toolbar, .status-section, .status-empty)
+  :is(.btn, .status-btn):hover {
+  border-color: var(--text-subtle);
+  background: var(--surface-hover);
+}
+
+:is(.status-hero, .subscribe-box, .status-toolbar, .status-section, .status-empty)
+  :is(.btn, .status-btn):focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+  border-color: var(--brand-600);
+}
+
+:is(.status-hero, .subscribe-box, .status-toolbar, .status-section, .status-empty)
+  :is(.btn, .status-btn):disabled,
+:is(.status-hero, .subscribe-box, .status-toolbar, .status-section, .status-empty)
+  :is(.btn, .status-btn)[aria-disabled="true"] {
+  opacity: .55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+:is(.status-hero, .subscribe-box, .status-toolbar, .status-section, .status-empty)
+  :is(.btn-primary, .status-btn--primary) {
+  border-color: var(--brand-600);
+  background: var(--brand-600);
+  color: var(--text-inverse);
+}
+
+:is(.status-hero, .subscribe-box, .status-toolbar, .status-section, .status-empty)
+  :is(.btn-primary, .status-btn--primary):hover {
+  border-color: var(--brand-700);
+  background: var(--brand-700);
+}
+
+:is(.status-hero, .subscribe-box, .status-toolbar, .status-section, .status-empty)
+  :is(.btn-ghost, .status-btn--ghost) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+:is(.status-hero, .subscribe-box, .status-toolbar, .status-section, .status-empty)
+  :is(.btn-ghost, .status-btn--ghost):hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+:is(.status-hero, .subscribe-box, .status-toolbar, .status-section, .status-empty)
+  :is(.btn, .status-btn) svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+:is(.status-hero, .subscribe-box, .status-toolbar, .status-section, .status-empty)
+  :is(.btn-sm, .status-btn--sm) {
+  height: 30px;
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-xs);
+}
+
+/* 刷新按钮转圈（JS 加 .is-loading） */
+.status-btn.is-loading svg,
+.btn.is-loading svg {
+  animation: status-spin 900ms linear infinite;
+}
+
+/* ============================================================================
+ * 15. 深色模式微调（颜色本身由 tokens.css 覆盖，这里只处理对比度与阴影）
+ * ========================================================================== */
+
+html[data-theme="dark"] .status-hero {
+  background: linear-gradient(140deg, var(--st-soft, var(--bg-subtle)) 0%, var(--surface-card) 62%);
+  box-shadow: var(--shadow-2);
+}
+
+html[data-theme="dark"] .status-hero::before { opacity: .55; }
+
+html[data-theme="dark"] .group-card__head {
+  background: var(--bg-muted);
+}
+
+html[data-theme="dark"] .component-row:hover,
+html[data-theme="dark"] .component-row[aria-expanded="true"],
+html[data-theme="dark"] .component-row.is-open {
+  background: var(--surface-hover);
+}
+
+html[data-theme="dark"] .uptime-bars__bar[data-level="empty"] {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+html[data-theme="dark"] .uptime-bars__bar:hover,
+html[data-theme="dark"] .uptime-bars__bar:focus-visible {
+  filter: brightness(1.22);
+}
+
+html[data-theme="dark"] .services-table thead th {
+  background: var(--bg-muted);
+}
+
+html[data-theme="dark"] .services-table tbody tr:nth-child(even) {
+  background: var(--bg-subtle);
+}
+
+html[data-theme="dark"] .services-table__group-row td {
+  background: var(--bg-muted);
+}
+
+html[data-theme="dark"] .status-skeleton__bar,
+html[data-theme="dark"] .status-skeleton__metric {
+  background-image: linear-gradient(
+    90deg,
+    var(--bg-muted) 0%,
+    var(--border) 40%,
+    var(--bg-muted) 80%
+  );
+}
+
+html[data-theme="dark"] .status-pill[data-status="major_outage"] {
+  color: var(--text-inverse);
+}
+
+/* ============================================================================
+ * 16. 响应式：1280 / 1024 / 768 / 640 / 480
+ * ========================================================================== */
+
+@media (max-width: 1279px) {
+  .status-layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: var(--sp-5);
+  }
+}
+
+/* lg 以下：侧栏落到主区下方，取消吸顶，避免小屏出现「双滚动条」 */
+@media (max-width: 1023px) {
+  .status-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .status-layout__aside {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+
+  .services-table-wrap {
+    max-height: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .status-hero {
+    padding: var(--sp-5);
+    border-radius: var(--radius-lg);
+    gap: var(--sp-3);
+  }
+
+  .status-hero__title {
+    font-size: var(--fs-3xl);
+  }
+
+  .status-hero__subtitle {
+    font-size: var(--fs-sm);
+  }
+
+  .component-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "main"
+      "meta"
+      "bars";
+    padding: var(--sp-3) var(--sp-4);
+  }
+
+  .component-row__meta {
+    justify-content: flex-start;
+    gap: var(--sp-2) var(--sp-4);
+  }
+
+  .component-row__latency,
+  .component-row__uptime {
+    min-width: 0;
+    justify-content: flex-start;
+    text-align: start;
+  }
+
+  .group-card__head,
+  .group-card__foot {
+    padding-inline: var(--sp-4);
+  }
+
+  .group-card__head {
+    flex-wrap: wrap;
+  }
+
+  .component-detail {
+    padding: var(--sp-4);
+  }
+
+  .metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .status-skeleton__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .incident-card,
+  .maintenance-card {
+    padding: var(--sp-4);
+  }
+
+  .subscribe-box__form {
+    flex-direction: column;
+  }
+
+  .subscribe-box :is(.btn, .status-btn) {
+    width: 100%;
+  }
+
+  .status-section__head {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 639px) {
+  .status-hero {
+    padding: var(--sp-4);
+  }
+
+  .status-hero__banner {
+    align-self: stretch;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .status-hero__actions {
+    gap: var(--sp-2);
+  }
+
+  .status-hero__actions > :is(.btn, .status-btn) {
+    flex: 1 1 auto;
+  }
+
+  .metrics-grid {
+    gap: var(--sp-2);
+  }
+
+  .metrics-grid__value {
+    font-size: var(--fs-xl);
+  }
+
+  .rt-chart__canvas,
+  .rt-chart svg {
+    height: 132px;
+  }
+
+  .uptime-bars {
+    height: 26px;
+    gap: 1px;
+  }
+
+  .legend {
+    gap: var(--sp-2) var(--sp-3);
+  }
+
+  .services-table {
+    min-width: 640px;
+    font-size: var(--fs-xs);
+  }
+
+  .services-table thead th,
+  .services-table tbody td {
+    padding-inline: var(--sp-3);
+  }
+
+  .services-table__desc {
+    max-width: 24ch;
+  }
+}
+
+@media (max-width: 479px) {
+  .status-hero__title {
+    font-size: var(--fs-2xl);
+  }
+
+  .status-hero__meta {
+    font-size: var(--fs-xs);
+  }
+
+  .metrics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .status-skeleton__metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .component-row__meta {
+    gap: var(--sp-1) var(--sp-3);
+  }
+
+  /* 极窄屏下柱条已经细到无法辨认，直接隐藏当天刻度标签 */
+  .uptime-bars__axis {
+    font-size: 10px;
+  }
+
+  .incident-card__component {
+    font-size: 10px;
+  }
+}
+
+/* 横向空间足够时，把「90 天柱条」提到组件名右侧，行高更矮（cloudflare 风格） */
+@media (min-width: 1024px) {
+  .component-row--wide {
+    grid-template-columns: minmax(0, 1.15fr) minmax(180px, 1fr) auto;
+    grid-template-areas: "main bars meta";
+    gap: var(--sp-4);
+  }
+
+  .component-row--wide .component-row__bars {
+    align-self: center;
+  }
+}
+
+/* ============================================================================
+ * 17. 动效、打印、强制色
+ * ========================================================================== */
+
+@keyframes status-shimmer {
+  0%   { background-position: 120% 0; }
+  100% { background-position: -120% 0; }
+}
+
+@keyframes status-reveal {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes status-pulse {
+  0%   { opacity: .35; }
+  100% { opacity: 1; }
+}
+
+@keyframes status-blink {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: .45; }
+}
+
+@keyframes status-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-skeleton__bar,
+  .status-skeleton__metric,
+  .status-dot.is-live,
+  .status-btn.is-loading svg,
+  .btn.is-loading svg {
+    animation: none;
+  }
+
+  .component-detail,
+  .status-hero__updated.is-fresh {
+    animation: none;
+  }
+
+  .component-row,
+  .uptime-bars__bar,
+  .component-row__chevron,
+  .services-table tbody tr,
+  .uptime-bars__bar[data-tip]::after {
+    transition: none;
+  }
+
+  .uptime-bars__bar:hover,
+  .uptime-bars__bar:focus-visible {
+    transform: none;
+  }
+}
+
+/* 高对比度 / Windows 强制色：柱条与状态点必须靠边框区分，不能只靠背景色 */
+@media (forced-colors: active) {
+  .status-pill,
+  .incident-badge,
+  .legend__swatch,
+  .status-dot,
+  .uptime-bars__bar,
+  .metrics-grid__item,
+  .incident-card,
+  .maintenance-card,
+  .group-card,
+  .subscribe-box__input {
+    border: 1px solid CanvasText;
+  }
+
+  .status-dot,
+  .legend__swatch {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .uptime-bars__bar {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .uptime-bars__bar[data-level="empty"] {
+    background: Canvas;
+  }
+
+  .component-row:hover,
+  .component-row[aria-expanded="true"],
+  .services-table tbody tr:hover {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* 打印：只留内容，去掉吸顶、侧栏和交互控件 */
+@media print {
+  .status-layout {
+    display: block;
+  }
+
+  .status-layout__aside {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    margin-top: var(--sp-6);
+  }
+
+  .status-hero,
+  .group-card,
+  .incident-card,
+  .maintenance-card,
+  .subscribe-box {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .status-hero__actions,
+  .subscribe-box,
+  .services-table__actions,
+  .status-toolbar {
+    display: none;
+  }
+
+  .component-detail[hidden] {
+    display: flex;
+  }
+
+  .services-table-wrap {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .services-table thead th {
+    position: static;
+  }
+
+  .uptime-bars__bar {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

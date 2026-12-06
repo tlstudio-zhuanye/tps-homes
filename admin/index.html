@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <!--
+    XINGHE 后台管理端 · 单页骨架
+    ============================================================================
+    这个文件只负责「结构与钩子」，一切行为归 web/js/admin/admin-app.js（再由它
+    分发到 login.js / overview.js / components.js …）。改标记前请先看
+    assets/css/admin.css 顶部的「标记契约」：那些类名是 HTML 与 JS 之间唯一的接口。
+
+    两种状态，同一个页面（hash 路由，静态站不需要服务端重写）：
+      ① #login-shell   未登录 —— 品牌区 + 登录卡片（含 Turnstile 容器）
+      ② #admin-shell   已登录 —— 侧栏 + 吸顶栏 + #admin-view 路由渲染目标
+
+    为什么默认显示登录态、把控制台标 hidden：
+      - 页面被打开时，唯一能恢复登录态的东西就是脚本（token 存在浏览器里，只有 JS 读得到）；
+        因此「先画登录卡片、脚本确认会话有效后再换成控制台」永远不会出现白屏；
+      - 反过来（默认白屏 + 等脚本）在脚本加载失败或慢时就是一块空白页，比闪一下更糟。
+      切换契约：admin-app.js 判定会话有效后设置
+        loginShell.hidden = true; adminShell.hidden = false;
+      并在登出时反向操作。#admin-shell 上的 [hidden] 由 base.css 的全局
+      `[hidden]{display:none!important}` 兜住，不会被 .admin-shell 的 display 覆盖。
+
+    脚本必须能接管的钩子（id 唯一，data-role 供 querySelector 用）：
+      登录：admin-login-form / admin-username / admin-password /
+            admin-password-toggle / admin-turnstile / admin-login-error / admin-login-submit
+      外壳：admin-shell / login-shell / admin-sidebar / admin-main / admin-view /
+            admin-breadcrumb / admin-user-menu / admin-search-input / admin-route-announcer
+  -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <title>后台管理 · 星河 NEWWORK</title>
+  <meta name="description" content="星河 NEWWORK后台管理控制台：组件状态、事件、公告、用户、闸机与操作审计。">
+  <!-- 后台不应被搜索引擎收录：连路径都不要暴露 -->
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <!-- 最终取值由 core/theme.js 改写成 --bg 的实际颜色，这里只给浅色初值防闪 -->
+  <meta name="theme-color" content="#ffffff">
+
+  <!--
+    防闪烁主题脚本：必须早于任何样式表，且不能是 module（module 默认 defer，
+    等它跑起来页面早画完一帧浅色了）。读写的键与数据形状必须与 core/storage.js
+    一致：localStorage['xinghe:theme'] 存的是 JSON 包装体 { v: 偏好, e: 过期时间戳 }。
+    任何一步失败（隐私模式禁用存储、值被改坏）都静默回落到 light，绝不阻断渲染。
+  -->
+  <script>
+    (function () {
+      'use strict';
+      var resolved = 'light';
+      var pref = 'system';
+      try {
+        var raw = window.localStorage.getItem('xinghe:theme');
+        if (raw) {
+          var box = JSON.parse(raw);
+          pref = (box && typeof box === 'object' && 'v' in box) ? box.v : box;
+          // storage.js 的过期语义：过期即视为没存过
+          if (box && typeof box === 'object' && box.e && Date.now() > box.e) pref = 'system';
+        }
+      } catch (e) {
+        pref = 'system';
+      }
+      if (pref === 'light' || pref === 'dark') {
+        resolved = pref;
+      } else {
+        pref = 'system';
+        try {
+          // 与 core/theme.js 用同一个判据，避免首屏与后续渲染对不上
+          if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) resolved = 'dark';
+        } catch (e) {
+          resolved = 'light';
+        }
+      }
+      var root = document.documentElement;
+      // data-theme 只写解析结果：tokens.css 只认 light/dark，写 "system" 会让深色模式失效
+      root.setAttribute('data-theme', resolved);
+      root.setAttribute('data-theme-preference', pref);
+    })();
+  </script>
+
+  <!-- 样式表顺序即层叠顺序：令牌 → 基础 → 组件 → 浮层 → 后台专属 -->
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/overlays.css">
+  <link rel="stylesheet" href="../assets/css/admin.css">
+
+  <!--
+    页面级补丁：放在所有样式表之后，才能稳定压过 admin.css 的同名规则。
+    只补 admin.css 没覆盖的 5 处，全部引用 tokens 变量、不出现任何颜色字面量。
+    之所以就近写在这里而不是改 admin.css：admin.css 由样式层统一维护，而这几条
+    只服务于本页的一个元素，改共享文件会把影响面扩大到用户中心。
+  -->
+  <style>
+    /* 1) 路由渲染容器：后台每个页面都是「若干卡片竖排」，间距与 .admin-content 同源 */
+    #admin-view {
+      display: flex;
+      flex-direction: column;
+      gap: clamp(var(--sp-4), 1.6vw, var(--sp-6));
+      min-width: 0;
+    }
+
+    /* 2) 顶栏「闸机 key 剩余时间」胶囊：等宽数字 + 固定位数。
+          倒计时每秒重绘，不定宽的话搜索框和用户菜单会跟着一起抖 */
+    .admin-gate-pill {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .admin-gate-pill__time {
+      min-width: 5ch; /* mm:ss */
+      text-align: end;
+    }
+
+    /* 3) 搜索框：去掉 WebKit 自带的清除按钮，否则会和我们的 .admin-search__clear
+          叠在一起出现两个 ✕ */
+    .admin-search__input::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    /* 4) 侧栏折叠态：退出登录只留图标。手法与 admin.css 折叠态完全一致
+          （文字外移 + opacity:0，保留无障碍名称），否则 72px 的侧栏会把
+          「退出登录」裁成半个字 */
+    .admin-shell.is-collapsed .admin-sidebar__logout,
+    html[data-sidebar="collapsed"] .admin-shell .admin-sidebar__logout {
+      width: 40px;
+      padding-inline: 0;
+    }
+
+    .admin-shell.is-collapsed .admin-sidebar__logout-label,
+    html[data-sidebar="collapsed"] .admin-shell .admin-sidebar__logout-label {
+      position: absolute;
+      left: 56px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* 5) 后台页脚：与 .admin-content 同宽同边距，排在 <main> 之后 */
+    .admin-shell__footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-2) var(--sp-4);
+      width: 100%;
+      max-width: var(--adm-content-max);
+      margin-inline: auto;
+      padding: 0 var(--adm-gutter) var(--sp-6);
+      font-size: var(--fs-2xs);
+      line-height: var(--lh-snug);
+      color: var(--text-subtle);
+    }
+
+    .admin-shell__footer p {
+      margin: 0;
+    }
+
+    @media print {
+      .admin-shell__footer {
+        display: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <!--
+    无脚本时唯一能看到的提示：两种状态都靠脚本切换，关掉 JS 就等于关掉整个后台。
+    .alert 来自 components.css，.container-narrow / .mt-8 来自 base.css。
+  -->
+  <noscript>
+    <div class="container-narrow mt-8">
+      <div class="alert alert-warn" role="alert">
+        <div class="alert-body">
+          <p class="alert-title">当前浏览器未启用 JavaScript</p>
+          <p class="alert-desc">
+            后台控制台完全依赖脚本运行（路由、闸机校验与数据加载都在前端完成）。
+            请在浏览器设置中启用 JavaScript 后刷新本页，或返回
+            <a href="../index.html">官网首页</a>。
+          </p>
+        </div>
+      </div>
+    </div>
+  </noscript>
+
+  <!-- =======================================================================
+     * 状态 ①：未登录 —— 登录卡片
+     * 由 js/admin/login.js 接管：它负责渲染 Turnstile、提交表单、把错误写进
+     * #admin-login-error；成功后交给 admin-app.js 切换外壳。
+     * ==================================================================== -->
+  <div class="login-shell" id="login-shell" data-role="login-shell">
+    <!-- 纯装饰网格，不参与交互，也不该被读屏念到 -->
+    <div class="login-shell__bg" aria-hidden="true"></div>
+
+    <div class="login-shell__inner">
+      <section class="login-brand" aria-labelledby="login-brand-name">
+        <div class="login-brand__head">
+          <span class="login-brand__logo" aria-hidden="true">M</span>
+          <div>
+            <p class="login-brand__name" id="login-brand-name">星河 NEWWORK</p>
+            <p class="login-brand__tag">Admin Console</p>
+          </div>
+        </div>
+
+        <p class="login-brand__slogan">后台管理控制台</p>
+        <p class="login-brand__desc">
+          组件状态、事件、公告、用户与闸机，运营需要的入口都在这里。
+          首次登录需要完成一次人机验证，通过后 10 分钟内不再重复验证。
+        </p>
+
+        <ul class="login-brand__list">
+          <li class="login-brand__item">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+            <span>双重闸机：静默 PoW 校验 + Cloudflare Turnstile 人机验证</span>
+          </li>
+          <li class="login-brand__item">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="10"/>
+              <polyline points="12 6 12 12 16 14"/>
+            </svg>
+            <span>10 分钟短时 key，与浏览器指纹绑定，换设备即失效</span>
+          </li>
+          <li class="login-brand__item">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>
+              <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+              <path d="M16 4h2a2 2 0 0 1 2 2v4"/>
+              <path d="M21 14H11"/>
+              <path d="m15 10-4 4 4 4"/>
+            </svg>
+            <span>所有写操作都会记入操作审计，可按时间与账号追溯</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="login-card" aria-labelledby="login-card-title">
+        <div class="login-card__head">
+          <h1 class="login-card__title" id="login-card-title">登录后台</h1>
+          <p class="login-card__desc">使用分配给你的管理员账号登录。同一 IP 连续失败 5 次会被限流 5 分钟。</p>
+        </div>
+
+        <!--
+          novalidate 不加：让浏览器用原生必填校验兜住空提交（无脚本时也成立）。
+          onsubmit="return false" 是兜底：登录提交必须走 login.js 的 fetch（POST /api/v1/admin/login），
+          一旦 JS 模块图加载失败/初始化中断，内联拦截保证表单不会退化成原生 POST 到本页（nginx 对静态页 POST 只会回 405）。
+        -->
+        <form class="login-card__form" id="admin-login-form" data-role="login-form" method="post" action="#" onsubmit="return false">
+          <div class="field">
+            <label class="field-label" for="admin-username">用户名</label>
+            <input class="input" id="admin-username" name="username" type="text"
+                   autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"
+                   placeholder="管理员账号" maxlength="64" required>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="admin-password">密码</label>
+            <!-- .field-affix 让「显示密码」按钮压在输入框尾部，且不破坏 .input 的宽度计算 -->
+            <div class="field-affix">
+              <input class="input" id="admin-password" name="password" type="password"
+                     autocomplete="current-password" placeholder="登录密码" maxlength="128" required
+                     aria-describedby="admin-password-hint">
+              <button class="field-affix__button" type="button" id="admin-password-toggle"
+                      data-role="password-toggle" aria-pressed="false" aria-controls="admin-password"
+                      aria-label="显示密码" title="显示密码">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                     data-pwd-icon="show" aria-hidden="true" focusable="false">
+                  <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                     data-pwd-icon="hide" hidden aria-hidden="true" focusable="false">
+                  <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/>
+                  <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/>
+                  <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/>
+                  <path d="m2 2 20 20"/>
+                </svg>
+              </button>
+            </div>
+            <p class="field-hint" id="admin-password-hint">区分大小写；密码不会保存在浏览器里。</p>
+          </div>
+
+          <!--
+            Turnstile 容器：必须保持为空（.login-card__turnstile:empty 会收掉预留高度），
+            由 gate/turnstile.js 用 config.turnstile 的 siteKey + render=explicit 注入。
+            页面本身不引 Turnstile 脚本 —— 交给闸机模块按需加载，避免重复初始化。
+          -->
+          <div class="login-card__turnstile" id="admin-turnstile" data-role="turnstile"
+               data-turnstile-container role="group" aria-label="人机验证"></div>
+
+          <!-- role="alert" 让读屏在错误出现时立刻播报；空着时由 [hidden] 从无障碍树移除 -->
+          <p class="login-card__error" id="admin-login-error" data-role="login-error" role="alert" hidden></p>
+
+          <button class="btn btn-primary login-card__submit" type="submit"
+                  id="admin-login-submit" data-role="login-submit">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+              <polyline points="10 17 15 12 10 7"/>
+              <line x1="15" x2="3" y1="12" y2="12"/>
+            </svg>
+            <span data-role="login-submit-label">登录</span>
+          </button>
+
+          <div class="login-card__row">
+            <span>登录状态仅保存在当前浏览器</span>
+            <a href="../index.html">返回官网</a>
+          </div>
+        </form>
+
+        <!-- data-role 供 admin-app.js 在 config.demo === false 时整段移除 -->
+      </section>
+
+      <div class="login-shell__foot">
+        <span>© 2026 星河 NEWWORK</span>
+        <span data-compliance>本站尚未填写备案信息。</span>
+        <a href="../status/">服务状态</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+     * 状态 ②：已登录 —— 控制台外壳
+     * 侧栏是 position:fixed，顶栏才能 sticky（见 admin.css §3 的说明）；
+     * 所以这里的 DOM 顺序只影响读屏与 Tab 顺序，不影响布局。
+     * ==================================================================== -->
+  <div class="admin-shell" id="admin-shell" data-role="admin-shell" data-nav-open="false" hidden>
+    <!--
+      键盘用户的第一个焦点：Tab 一次就跳过整条侧栏菜单。
+      注意 href 是页内锚点而不是路由：admin-app.js 必须把「不以 / 开头的 hash」
+      当成普通锚点忽略，否则点这个链接会被路由当成未知路由（例如渲染 404）。
+    -->
+    <a class="admin-skip-link" href="#admin-main">跳到主要内容</a>
+
+    <!-- 抽屉遮罩：只在 <1024 出现（由 admin.css §13 打开）。aria-hidden 因为它与
+         「打开菜单」按钮语义重复，读屏用户直接用按钮收起即可 -->
+    <button class="admin-nav-backdrop" type="button" data-role="nav-backdrop" tabindex="-1"
+            aria-hidden="true" aria-label="关闭后台菜单"></button>
+
+    <aside class="admin-sidebar" id="admin-sidebar" aria-label="后台侧栏">
+      <a class="admin-sidebar__brand" href="#/overview">
+        <span class="admin-sidebar__logo" aria-hidden="true">M</span>
+        <span class="admin-sidebar__titles">
+          <span class="admin-sidebar__name">星河 NEWWORK</span>
+          <span class="admin-sidebar__sub">TLSTUDIO ADMIN</span>
+        </span>
+      </a>
+
+      <nav class="admin-nav" aria-label="后台菜单">
+        <div class="admin-nav__group">
+          <span class="admin-nav__group-label" id="nav-group-monitor">监控</span>
+          <ul class="admin-nav__list" aria-labelledby="nav-group-monitor">
+            <li class="admin-nav__item">
+              <a class="admin-nav__link" href="#/overview" data-route="overview"
+                 aria-current="page" title="概览">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="m12 14 4-4"/>
+                    <path d="M3.34 19a10 10 0 1 1 17.32 0"/>
+                  </svg>
+                </span>
+                <span class="admin-nav__label">概览</span>
+              </a>
+            </li>
+            <li class="admin-nav__item">
+              <a class="admin-nav__link" href="#/components" data-route="components" title="组件状态">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <rect width="20" height="8" x="2" y="2" rx="2" ry="2"/>
+                    <rect width="20" height="8" x="2" y="14" rx="2" ry="2"/>
+                    <line x1="6" x2="6.01" y1="6" y2="6"/>
+                    <line x1="6" x2="6.01" y1="18" y2="18"/>
+                  </svg>
+                </span>
+                <span class="admin-nav__label">组件状态</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <div class="admin-nav__group">
+          <span class="admin-nav__group-label" id="nav-group-operate">运营</span>
+          <ul class="admin-nav__list" aria-labelledby="nav-group-operate">
+            <li class="admin-nav__item">
+              <a class="admin-nav__link" href="#/incidents" data-route="incidents" title="事件管理">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>
+                    <path d="M12 9v4"/>
+                    <path d="M12 17h.01"/>
+                  </svg>
+                </span>
+                <span class="admin-nav__label">事件管理</span>
+                <!-- 未解决事件数：JS 写入数字后移除 hidden；为 0 时保持隐藏，不制造噪音 -->
+                <span class="admin-nav__badge admin-nav__badge--danger"
+                      data-role="nav-badge-incidents" hidden></span>
+              </a>
+            </li>
+            <li class="admin-nav__item">
+              <a class="admin-nav__link" href="#/announcements" data-route="announcements" title="公告管理">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/>
+                    <path d="M18 14h-8"/>
+                    <path d="M15 18h-5"/>
+                    <path d="M10 6h8v4h-8V6Z"/>
+                  </svg>
+                </span>
+                <span class="admin-nav__label">公告管理</span>
+              </a>
+            </li>
+            <li class="admin-nav__item">
+              <a class="admin-nav__link" href="#/users" data-route="users" title="用户中心">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                    <circle cx="9" cy="7" r="4"/>
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                  </svg>
+                </span>
+                <span class="admin-nav__label">用户中心</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <div class="admin-nav__group">
+          <span class="admin-nav__group-label" id="nav-group-system">系统</span>
+          <ul class="admin-nav__list" aria-labelledby="nav-group-system">
+            <li class="admin-nav__item">
+              <a class="admin-nav__link" href="#/security" data-route="security" title="闸机与安全">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+                    <path d="m9 12 2 2 4-4"/>
+                  </svg>
+                </span>
+                <span class="admin-nav__label">闸机与安全</span>
+              </a>
+            </li>
+            <li class="admin-nav__item">
+              <a class="admin-nav__link" href="#/settings" data-route="settings" title="系统设置">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </span>
+                <span class="admin-nav__label">系统设置</span>
+              </a>
+            </li>
+            <li class="admin-nav__item">
+              <a class="admin-nav__link" href="#/audit" data-route="audit" title="操作审计">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>
+                    <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+                    <path d="M16 4h2a2 2 0 0 1 2 2v4"/>
+                    <path d="M21 14H11"/>
+                    <path d="m15 10-4 4 4 4"/>
+                  </svg>
+                </span>
+                <span class="admin-nav__label">操作审计</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </nav>
+
+      <div class="admin-sidebar__foot">
+        <!-- 闸机连通状态：data-state 只允许 ready / pending / error（颜色见 admin.css §4） -->
+        <div class="admin-sidebar__meta" title="闸机会话状态">
+          <span class="admin-sidebar__dot" data-role="gate-state-dot" data-state="pending" aria-hidden="true"></span>
+          <span class="admin-sidebar__meta-text" data-role="gate-state-text" aria-live="polite">闸机校验中…</span>
+        </div>
+
+        <button class="btn btn-ghost btn-block admin-sidebar__logout" type="button"
+                data-role="logout" title="退出登录">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" x2="9" y1="12" y2="12"/>
+          </svg>
+          <span class="admin-sidebar__logout-label">退出登录</span>
+        </button>
+
+        <!-- 桌面端才显示（<1024 由 admin.css §13 隐藏：抽屉里折叠没有意义） -->
+        <button class="admin-sidebar__collapse" type="button" data-role="sidebar-collapse"
+                aria-expanded="true" aria-controls="admin-sidebar" title="收起侧栏">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="m15 18-6-6 6-6"/>
+          </svg>
+          <span>收起侧栏</span>
+        </button>
+      </div>
+    </aside>
+
+    <header class="admin-topbar">
+      <button class="admin-topbar__toggle" type="button" data-role="nav-toggle"
+              aria-label="打开后台菜单" aria-expanded="false" aria-controls="admin-sidebar">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <line x1="4" x2="20" y1="12" y2="12"/>
+          <line x1="4" x2="20" y1="6" y2="6"/>
+          <line x1="4" x2="20" y1="18" y2="18"/>
+        </svg>
+      </button>
+
+      <div class="admin-breadcrumb">
+        <nav aria-label="面包屑导航">
+          <!-- 由 admin-app.js 按当前路由重写；初始值对应默认路由 #/overview -->
+          <ol class="breadcrumb" id="admin-breadcrumb" data-role="breadcrumb">
+            <li><a href="../index.html">官网</a></li>
+            <li><span aria-current="page">概览</span></li>
+          </ol>
+        </nav>
+      </div>
+
+      <span class="admin-topbar__spacer"></span>
+
+      <!-- 用 div 而不是 <form>：回车提交会让整个后台跳页，搜索过滤由脚本接管 -->
+      <div class="admin-search" role="search">
+        <span class="admin-search__icon" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="m21 21-4.3-4.3"/>
+          </svg>
+        </span>
+        <input class="input admin-search__input" id="admin-search-input" data-role="search-input"
+               type="search" placeholder="搜索组件、事件、公告…" autocomplete="off" enterkeyhint="search"
+               aria-label="全局搜索（组件、事件、公告、用户）" aria-keyshortcuts="Control+K Meta+K">
+        <!-- 有输入时让位（admin.css 用 :not(:placeholder-shown) 控制显隐） -->
+        <span class="admin-search__hint" aria-hidden="true"><kbd class="kbd">Ctrl K</kbd></span>
+        <button class="admin-search__clear" type="button" data-role="search-clear" aria-label="清空搜索">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M18 6 6 18"/>
+            <path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="admin-topbar__actions">
+        <!--
+          闸机 key 剩余时间胶囊：颜色档位由 JS 换 .badge-* 类（success → warn → danger），
+          初始不给颜色变体 = 中性灰，表示「还没拿到 key」，不假装一切正常。
+          可读文案走 .sr-only 而不是 aria-label：span 是 generic role，aria-label 会被
+          多数读屏忽略；.sr-only 的文本一定念得出来。倒计时本身不加 aria-live，
+          否则每秒播报一次。
+        -->
+        <span class="badge badge-pill admin-gate-pill" id="admin-gate-pill" data-role="gate-key-pill"
+              data-state="unknown" title="闸机 key 剩余有效期">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               width="12" height="12" aria-hidden="true" focusable="false">
+            <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/>
+            <circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>
+          </svg>
+          <span class="sr-only" data-role="gate-key-sr">闸机 key 剩余有效期</span>
+          <span class="admin-gate-pill__time" data-role="gate-key-time">--:--</span>
+        </span>
+
+        <!--
+          data-icon 与 data-icon-ready 是给 admin.css 用的：它按 [data-icon="sun|moon"]
+          在深浅色下互斥显示。data-icon-ready="true" 让 core/icons.js 的 hydrateIcons()
+          跳过这两个已经是成品的内联 SVG（该属性就是它自己的幂等标记）。
+        -->
+        <button class="admin-icon-btn admin-theme-toggle" type="button" data-role="theme-toggle"
+                aria-label="切换主题" title="切换主题（浅色 / 深色 / 跟随系统）">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               data-icon="sun" data-icon-ready="true" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2"/>
+            <path d="M12 20v2"/>
+            <path d="m4.93 4.93 1.41 1.41"/>
+            <path d="m17.66 17.66 1.41 1.41"/>
+            <path d="M2 12h2"/>
+            <path d="M20 12h2"/>
+            <path d="m6.34 17.66-1.41 1.41"/>
+            <path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               data-icon="moon" data-icon-ready="true" aria-hidden="true" focusable="false">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+        </button>
+
+        <!-- data-open 由 admin-app.js 切换（admin.css 只认 true/false 两个字面量） -->
+        <div class="admin-user-menu" id="admin-user-menu" data-role="user-menu" data-open="false">
+          <!-- data-role 用 user-menu-button：data-role="user-menu" 已经给容器了，
+               querySelector('[data-role="user-menu"]') 必须唯一，否则 JS 会拿到错的节点 -->
+          <button class="admin-user" type="button" data-role="user-menu-button"
+                  aria-haspopup="true" aria-expanded="false" aria-controls="admin-user-panel">
+            <span class="avatar avatar-sm" data-role="user-avatar" aria-hidden="true">管</span>
+            <span class="admin-user__name" data-role="user-name">管理员</span>
+            <span class="admin-user__caret" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="m6 9 6 6 6-6"/>
+              </svg>
+            </span>
+          </button>
+
+          <ul class="admin-user-menu__panel" id="admin-user-panel">
+            <li class="admin-user-menu__head">
+              <span class="admin-user-menu__head-name" data-role="user-menu-name">管理员</span>
+              <span class="admin-user-menu__head-meta" data-role="user-menu-meta">admin · 超级管理员</span>
+            </li>
+            <li>
+              <a class="admin-user-menu__item" href="#/users">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+                    <circle cx="12" cy="7" r="4"/>
+                  </svg>
+                </span>
+                账号信息
+              </a>
+            </li>
+            <li>
+              <a class="admin-user-menu__item" href="#/security">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/>
+                    <circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>
+                  </svg>
+                </span>
+                闸机与安全
+              </a>
+            </li>
+            <li>
+              <a class="admin-user-menu__item" href="#/settings">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </span>
+                系统设置
+              </a>
+            </li>
+            <li>
+              <a class="admin-user-menu__item" href="../index.html">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M15 3h6v6"/>
+                    <path d="M10 14 21 3"/>
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                  </svg>
+                </span>
+                返回官网
+              </a>
+            </li>
+            <li class="admin-user-menu__sep" role="separator" aria-hidden="true"></li>
+            <li>
+              <button class="admin-user-menu__item admin-user-menu__item--danger" type="button" data-role="logout">
+                <span class="admin-nav__icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                    <polyline points="16 17 21 12 16 7"/>
+                    <line x1="21" x2="9" y1="12" y2="12"/>
+                  </svg>
+                </span>
+                退出登录
+              </button>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </header>
+
+    <!--
+      tabindex="-1"：跳到主内容后焦点要能落进来，但不能再进 Tab 序列。
+      aria-labelledby 指向页头标题，读屏切换路由时能报出当前页面名。
+    -->
+    <main class="admin-content" id="admin-main" tabindex="-1" aria-labelledby="admin-page-title">
+      <div class="admin-page-header">
+        <div class="admin-page-header__main">
+          <span class="admin-page-header__eyebrow" data-role="page-eyebrow">控制台</span>
+          <h1 class="admin-page-header__title" id="admin-page-title" data-role="page-title">概览</h1>
+          <p class="admin-page-header__desc" data-role="page-desc">
+            关键指标、闸机通过率与最近事件。左侧菜单切换页面，右上角可搜索或切换主题。
+          </p>
+        </div>
+        <div class="admin-page-header__actions" data-role="page-actions"></div>
+        <div class="admin-page-header__meta" data-role="page-meta">
+          <span>数据来源：<code>/api/v1/admin/overview</code></span>
+        </div>
+      </div>
+
+      <!-- 路由渲染目标：admin-app.js 只替换这个节点内部，不动页头以外的骨架 -->
+      <div id="admin-view" data-role="admin-view" role="region" aria-label="页面内容" tabindex="-1"></div>
+    </main>
+
+    <!-- 路由切换的读屏播报：hash 路由不会触发页面加载，靠这个 live region 告知 -->
+    <p class="sr-only" id="admin-route-announcer" data-role="route-announcer"
+       aria-live="polite" aria-atomic="true"></p>
+
+    <!-- 每页必备的页脚（ARCHITECTURE §8）：站点信息 + 合规声明 -->
+    <footer class="admin-shell__footer">
+      <p>© 2026 星河 NEWWORK · 后台管理控制台</p>
+      <p><span data-compliance>本站尚未填写备案信息。</span></p>
+    </footer>
+  </div>
+
+  <!--
+    DEMO 角标（ARCHITECTURE §3 / STATUS-MODEL §8 强制）：两态共用，所以放在外壳之外。
+    样式在 overlays.css；pointer-events:none，不遮挡任何交互。
+  -->
+
+  <!-- 唯一入口：登录、路由、闸机、各页面模块都由它按需 import -->
+  <script type="module" src="../js/admin/admin-app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <!--
+    XINGHE 在线投影预览页（web/viewer/index.html）· 静态骨架
+    ============================================================================
+    本文件只负责结构与语义：样式来自 assets/css/{tokens,base,components,overlays,viewer}.css，
+    三维渲染与交互由 ../js/viewer/viewer-app.js 接管（C8 负责，页面不加载 three.js：
+    渲染器按 docs/ARCHITECTURE.md 自写 WebGL2）。
+
+    ── 为什么把契约写在 HTML 里 ───────────────────────────────────────────────
+    viewer.css 只定义了「类名 → 外观」，HTML 与 JS 之间的钩子全靠 id / data-role。
+    这些名字一旦漂移，页面就会静默退化成空壳（不报错、只是不动），所以在此登记。
+
+    ── 结构契约（viewer.css §2）────────────────────────────────────────────────
+    .viewer-shell                    三栏网格（左 260 / 中自适应 / 右 300）
+      > .viewer-toolbar   #viewer-toolbar   左栏：文件 / 视角 / 渲染模式 / 层范围 / 显示选项 / 输出
+      > .viewer-canvas-wrap #viewer-canvas-wrap  中栏：<canvas> + HUD + 加载层 + 拖拽层 + 错误卡
+      > .viewer-info      #viewer-info      右栏：文件信息 / 每层柱状图 / 方块统计 / 材质来源
+    外壳下另有 .viewer-scrim 与两个 .viewer-drawer-toggle（<1024px 时左右栏变抽屉，
+    没有开关按钮的话窄屏用户永远打不开侧栏）。≥1024px 时这两类节点被本页样式隐藏。
+
+    ── 控件钩子（data-role / data-* 属性 → 期望行为）────────────────────────────
+    文件
+      [data-role="open-file"]        打开系统文件选择框（触发 #viewer-file-input.click()）
+      #viewer-file-input             <input type=file>，accept 已按 API §3.1 的 acceptedExt 写好
+    视角（互斥，单选语义用 aria-pressed）
+      [data-role="view"][data-view]  值：iso | front | back | left | right | top | bottom
+                                     点击后仅一个按钮 aria-pressed="true"
+    渲染模式
+      [data-role="mode"][data-mode]  值：texture | solid
+    层范围（viewer.css §8 的双滑块）
+      [data-role="layer-slider"]     容器；JS 可整体重建子节点
+      [data-role="layer-from"]       起点 <input type=range>（disabled 表示还没有文件）
+      [data-role="layer-to"]         终点 <input type=range>
+      [data-role="layer-fill"]       选中区间条：写 style 的 --from / --to（0–100）
+      [data-role="layer-value"]      文字读数，如「Y 3 – 27」
+      [data-role="layer-count"]      总层数，如「28 层」
+      [data-role="layer-max"]        刻度右端文字，如「Y 27」
+    显示选项
+      [data-option="grid"|"axes"|"outline"]  复选框（.checkbox）
+      [data-option="ambient"]        环境光强度 range 0–100
+      [data-role="ambient-value"]    读数，如「60%」
+    输出
+      [data-role="screenshot"]       导出当前帧 PNG
+      [data-role="reset-view"]       回到初始等距视角（画布双击同效）
+    画布
+      #viewer-canvas                 <canvas>，渲染器负责 resize 与 DPR
+      [data-role="hud-fps"|"hud-blocks"|"hud-size"]   HUD 数值（aria-hidden，避免逐帧播报）
+      [data-role="loading"]          加载遮罩：hidden 显隐；.is-indeterminate 表示无进度
+      [data-role="loading-ring"]     role=progressbar，同步 aria-valuenow 与 style 的 --progress
+      [data-role="loading-percent"|"loading-stage"|"loading-detail"|"loading-bar"]  进度文案
+      [data-role="cancel-load"]      取消解析
+      [data-role="dropzone"]         空状态卡片（本身是 <button>，点击等同 open-file）
+      [data-role="dropveil"]         整块画布投放提示，拖拽时去 hidden
+      [data-role="viewer-error"]     role=alert 错误卡：hidden 显隐，子节点填文案
+      [data-role="error-title"|"error-message"|"error-code"|"error-retry"|"error-dismiss"]
+    右栏
+      [data-role="file-name"|"file-bytes"|"file-size"|"block-total"|"region-total"|"mc-version"]
+      [data-role="source-badge"]     文件来源徽章（本地文件 / 示例 / 服务端解析）
+      [data-role="histogram-chart"]  柱状图容器：JS 插入 .layer-histogram__bar（写 --bar-height）
+      [data-role="histogram-tip"]    悬浮提示，hidden 显隐，写 --tip-x
+      [data-role="histogram-axis"]   坐标轴行，hidden 与图表同步
+      [data-role="histogram-empty"]  空状态
+      [data-role="block-stats"]      <ul>：JS 插入 .block-stat（写 --ratio / --swatch）
+      [data-role="block-stats-empty"] / [data-role="block-stats-head"]
+      [data-role="texture-source"]   材质来源说明正文
+
+    ── 状态类 / 自定义属性（都由 JS 写，CSS 已支持）────────────────────────────
+      .viewer-canvas-wrap.is-dragover      文件拖到画布上
+      .viewer-canvas-wrap.is-dragging      轨道拖拽中（抓手光标）
+      .viewer-loading.is-indeterminate     进度未知
+      .layer-histogram__bar.is-out-of-range 该层被层范围排除
+      .block-stat[aria-pressed="true"]     选中某个方块种类时的高亮（可选）
+      --progress（0–100） / --from / --to / --bubble-x / --bar-height / --ratio / --swatch
+    事件（core/bus.js）：EVT.VIEWER_PROGRESS 驱动加载遮罩，EVT.VIEWER_LOADED 驱动右栏与 HUD。
+
+    ── 三处刻意的取舍 ─────────────────────────────────────────────────────────
+    1) 没有文件时右栏显示「—」而不是 0：0 个方块和「还没载入」是两件事，写成 0 等于撒谎。
+    2) 层范围滑块初始 disabled：没有模型时拖动它没有任何效果，可点但无效的控件比禁用的更糟。
+    3) HUD 整块 aria-hidden：FPS 每帧都在变，交给读屏就是灾难；同样的数字在右栏有语义化版本。
+  -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <title>投影预览 — 星河 NEWWORK</title>
+  <meta name="description" content="在线预览 Minecraft 投影文件（.litematic / .schematic / .nbt）：拖入文件即可查看三维体素模型、每层方块分布与方块统计，文件在浏览器本地解析。">
+  <meta name="keywords" content="Minecraft,投影预览,litematic,schematic,体素,星河 NEWWORK,TLSTUDIO">
+  <meta name="robots" content="index,follow">
+  <!-- 最终取值由 core/theme.js 改写成 --bg 的实际颜色，这里只是脚本执行前的浅色初值 -->
+  <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://www.tps.homes/viewer/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="星河 NEWWORK">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="投影预览 — 星河 NEWWORK">
+  <meta property="og:description" content="拖入 .litematic / .schematic / .nbt，直接在浏览器里看三维体素模型与方块统计。">
+  <meta property="og:url" content="https://www.tps.homes/viewer/">
+
+  <!--
+    防闪烁主题脚本：必须早于任何样式表，且不能是 module（module 默认 defer，
+    等它跑起来页面已经画完一帧浅色了）。读写的键与数据形状必须与 core/storage.js 一致：
+    localStorage['xinghe:theme'] 存的是 JSON 包装体 { v: 偏好, e: 过期时间戳 }。
+    任何一步失败（隐私模式禁用存储、值被改坏）都静默回落到 light，绝不阻断渲染。
+  -->
+  <script>
+    (function () {
+      'use strict';
+      var resolved = 'light';
+      var pref = 'system';
+      try {
+        var raw = window.localStorage.getItem('xinghe:theme');
+        if (raw) {
+          var box = JSON.parse(raw);
+          pref = (box && typeof box === 'object' && 'v' in box) ? box.v : box;
+          // storage.js 的过期语义：过期即视为没存过
+          if (box && typeof box === 'object' && box.e && Date.now() > box.e) pref = 'system';
+        }
+      } catch (e) {
+        pref = 'system';
+      }
+      if (pref === 'light' || pref === 'dark') {
+        resolved = pref;
+      } else {
+        pref = 'system';
+        try {
+          // 与 core/theme.js 用同一个判据，避免首屏与后续渲染对不上
+          if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) resolved = 'dark';
+        } catch (e) {
+          resolved = 'light';
+        }
+      }
+      var root = document.documentElement;
+      // data-theme 只写解析结果：tokens.css 只认 light/dark，写 "system" 会让深色模式失效
+      root.setAttribute('data-theme', resolved);
+      root.setAttribute('data-theme-preference', pref);
+    })();
+  </script>
+
+  <!-- 样式表顺序即层叠顺序：令牌 → 基础 → 组件 → 浮层 → 页面 -->
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/overlays.css">
+  <link rel="stylesheet" href="../assets/css/viewer.css">
+
+  <!--
+    本页样式：只补 viewer.css 管不到的外壳（导航 / 提示条 / 页脚）与几处布局决策。
+    放在所有样式表之后，才能用同特异性的选择器覆盖 viewer.css 的整屏高度与竖排按钮。
+    颜色一律走 tokens.css 的变量，需要半透明时用 color-mix(in srgb, var(--x) N%, transparent)。
+  -->
+  <style>
+    /* ========================================================================
+     * 0. 局部令牌
+     * ====================================================================== */
+    :root {
+      /* 顶部导航高度：抽屉定位（768–1023px 的侧栏要让出导航）都按它算，改一处即可 */
+      --viewer-topbar-h: 56px;
+    }
+
+    /* ========================================================================
+     * 1. 跳到主内容（键盘用户的第一个焦点）
+     * ====================================================================== */
+    .skip-link {
+      position: fixed;
+      top: var(--sp-2);
+      left: var(--sp-2);
+      z-index: calc(var(--z-toast) + 1);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--radius-sm);
+      background: var(--brand-600);
+      color: var(--gray-0);
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
+      text-decoration: none;
+      box-shadow: var(--shadow-2);
+      /* 用位移移出视口而不是 display:none —— 后者会让它彻底退出 Tab 序列 */
+      transform: translateY(calc(-100% - var(--sp-6)));
+      transition: transform var(--dur-fast) var(--ease-out);
+    }
+
+    .skip-link:focus,
+    .skip-link:focus-visible {
+      transform: translateY(0);
+    }
+
+    /* ========================================================================
+     * 2. 页面骨架：导航 / 画布 / 提示条 / 页脚 竖向排布
+     * ====================================================================== */
+    body[data-page="viewer"] {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      /* 画布自己处理手势（viewer.css 里 touch-action:none），整页不滚动 */
+      overflow: hidden;
+      background: var(--bg-subtle);
+    }
+
+    .viewer-main {
+      display: flex;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
+    /* viewer.css 把外壳定为整屏高（100dvh）。这里有导航和页脚，改成吃掉剩余高度，
+       否则外壳会顶出视口、把提示条和页脚挤出屏幕。 */
+    body[data-page="viewer"] .viewer-shell {
+      flex: 1 1 auto;
+      height: auto;
+      min-height: 0;
+    }
+
+    /* 跳转链接聚焦到 main 时不该出现大黑框，但键盘用户需要看得见落点 */
+    .viewer-main:focus {
+      outline: none;
+    }
+
+    .viewer-main:focus-visible {
+      outline: 2px solid var(--brand-500);
+      outline-offset: -3px;
+    }
+
+    /* ========================================================================
+     * 3. 简化导航
+     * ====================================================================== */
+    .viewer-topbar {
+      position: relative;
+      z-index: var(--z-nav);
+      flex: 0 0 auto;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .viewer-topbar__inner {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-4);
+      min-height: var(--viewer-topbar-h);
+      padding-inline: var(--sp-4);
+    }
+
+    .viewer-topbar__brand {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-2);
+      flex: none;
+      min-width: 0;
+      border-radius: var(--radius-sm);
+      color: var(--text-strong);
+      text-decoration: none;
+    }
+
+    .viewer-topbar__brand:hover {
+      color: var(--text-brand);
+      text-decoration: none;
+    }
+
+    /* 品牌方块：assets/img 下暂无 logo 贴图，用内联 Lucide 方块图标 + 品牌底色代替 */
+    .viewer-topbar__mark {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      flex: none;
+      border-radius: var(--radius-sm);
+      background: var(--brand-600);
+      color: var(--gray-0);
+    }
+
+    .viewer-topbar__name {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      font-size: var(--fs-md);
+      font-weight: var(--fw-bold);
+      line-height: var(--lh-tight);
+      letter-spacing: var(--tracking-tight);
+      white-space: nowrap;
+    }
+
+    .viewer-topbar__name-sub {
+      font-size: var(--fs-2xs);
+      font-weight: var(--fw-normal);
+      letter-spacing: var(--tracking-wide);
+      color: var(--text-muted);
+    }
+
+    .viewer-topbar__nav {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-1);
+      margin-inline-start: auto;
+      min-width: 0;
+    }
+
+    .viewer-topbar__link {
+      display: inline-flex;
+      align-items: center;
+      height: 34px;
+      padding-inline: var(--sp-3);
+      border-radius: var(--radius-sm);
+      color: var(--text-muted);
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
+      text-decoration: none;
+      white-space: nowrap;
+      transition: color var(--dur-fast) linear, background-color var(--dur-fast) linear;
+    }
+
+    .viewer-topbar__link:hover {
+      color: var(--text);
+      background: var(--surface-hover);
+      text-decoration: none;
+    }
+
+    .viewer-topbar__actions {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      flex: none;
+    }
+
+    .viewer-topbar__icon-btn {
+      display: inline-grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: color var(--dur-fast) linear, background-color var(--dur-fast) linear;
+    }
+
+    .viewer-topbar__icon-btn:hover {
+      color: var(--text);
+      background: var(--surface-hover);
+    }
+
+    /* 页面内联的 Lucide 图标：与 core/icons.js 生成的 svg 同一套描边参数。
+       尺寸交给各自组件的 CSS（.tool-btn svg / .dropzone__icon svg 等）。 */
+    .viewer-topbar svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex: none;
+    }
+
+    /* ========================================================================
+     * 4. 左栏：视角 / 渲染模式 / 输出 用网格排
+     *    viewer.css 把左栏按钮定成 52px 竖条（一列 7 个视角按钮要 364px 高），
+     *    这里改成 3 列网格，高度省一半、按钮也更宽好点。
+     * ====================================================================== */
+    @media (min-width: 768px) {
+      .viewer-toolbar .tool-group--grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--sp-1);
+      }
+
+      .viewer-toolbar .tool-group--grid-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      /* 分组标题要占满整行，否则会被挤进第一个格子 */
+      .viewer-toolbar .tool-group--grid > .tool-group__title {
+        grid-column: 1 / -1;
+      }
+
+      .viewer-toolbar .tool-group--grid .tool-btn {
+        width: 100%;
+      }
+
+      /* 标题行右侧留一个读数位（层数 / 状态），与按钮左边缘对齐 */
+      .viewer-toolbar .tool-group__title {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--sp-2);
+      }
+    }
+
+    /* 说明文字：base.css 的 :where(p) 会给段落加下边距，这里必须归零，
+       否则每个提示后面都会多出 16px 空隙。
+       只命中「分组正文里的提示」，标题行里那个层数读数不参与缩进。 */
+    .viewer-toolbar .tool-group > .viewer-section__hint {
+      margin: 0;
+      padding-inline: var(--sp-2);
+      line-height: var(--lh-snug);
+    }
+
+    /* 复选框行与按钮的左边缘对齐（.check 自身只有 padding-right），
+       min-height 同时压掉 components.css 给 .check 的 40px 行高：
+       左栏有 3 行，40px 一行会多吃掉 30px，对小屏笔记本很关键 */
+    .viewer-toolbar .check {
+      padding-inline: var(--sp-2);
+      font-size: var(--fs-sm);
+      min-height: 30px;
+    }
+
+    /* 层范围滑块的标签：viewer.css 只给了读数样式，标签这里补一行，
+       让 label 与 output 在同一基线上、窄屏也不折成两行 */
+    .layer-slider__label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* 右栏的说明段落（材质来源）：viewer.css 没有单列段落样式，
+       base.css 的 :where(p) 会留下 16px 下边距，这里收成紧凑行距 */
+    .viewer-info .viewer-note {
+      margin: 0;
+      font-size: var(--fs-xs);
+      line-height: var(--lh-base);
+      color: var(--text-muted);
+    }
+
+    .viewer-info .viewer-note + .viewer-note {
+      margin-top: var(--sp-2);
+    }
+
+    /* 环境光强度：原生 range + accent-color，键盘/触屏/读屏都不用另做适配 */
+    .viewer-option-range {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--sp-2);
+      /* 它是 <p>，base.css 的 :where(p) 会留下 16px 下边距 */
+      margin: 0;
+      padding-inline: var(--sp-2);
+      font-size: var(--fs-xs);
+      color: var(--text-muted);
+    }
+
+    .viewer-option-range__value {
+      font-family: var(--font-mono);
+      font-size: var(--fs-xs);
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .viewer-option-range__input {
+      width: 100%;
+      margin: var(--sp-1) 0 0;
+      accent-color: var(--brand-600);
+      cursor: pointer;
+    }
+
+    .viewer-option-range__input:focus-visible {
+      outline: 2px solid var(--brand-500);
+      outline-offset: 2px;
+    }
+
+    /* 层范围还没载入文件时是禁用的：手柄也要给出手势反馈，否则用户以为能拖 */
+    .layer-slider__range:disabled {
+      cursor: not-allowed;
+    }
+
+    .layer-slider__range:disabled::-webkit-slider-thumb {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    .layer-slider__range:disabled::-moz-range-thumb {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    /* ========================================================================
+     * 5. 抽屉（<1024px）与遮罩
+     * ====================================================================== */
+    @media (min-width: 1024px) {
+      .viewer-drawer-toggle,
+      .viewer-scrim {
+        display: none;
+      }
+    }
+
+    /* 平板区间：左右栏是贴边抽屉，让出顶部导航（用户随时能点「返回官网 / 状态页」）。
+       下限必须卡在 768px —— 更窄时 viewer.css 会把左栏改成底部抽屉（top:auto），
+       在这里再写 top 会让它被顶到导航下方、彻底错位。 */
+    @media (min-width: 768px) and (max-width: 1023.98px) {
+      .viewer-shell > .viewer-toolbar,
+      .viewer-shell > .viewer-info {
+        top: var(--viewer-topbar-h);
+      }
+    }
+
+    @media (max-width: 1023.98px) {
+      /* 右下角有 DEMO 角标，抽屉开关整体上移避开它 */
+      .viewer-drawer-toggle {
+        bottom: calc(var(--sp-4) + 26px);
+      }
+    }
+
+    /* ========================================================================
+     * 6. 底部操作提示
+     * ====================================================================== */
+    .viewer-hints {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--sp-2) var(--sp-4);
+      flex: 0 0 auto;
+      padding: var(--sp-2) var(--sp-4);
+      border-top: 1px solid var(--border-subtle);
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      font-size: var(--fs-xs);
+    }
+
+    .viewer-hints__label {
+      margin: 0;
+      font-size: var(--fs-2xs);
+      font-weight: var(--fw-semibold);
+      letter-spacing: var(--tracking-wide);
+      color: var(--text-subtle);
+    }
+
+    .viewer-hints__list {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--sp-1) var(--sp-4);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .viewer-hints__list > li {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-2);
+      margin: 0;
+      white-space: nowrap;
+    }
+
+    /* 触屏版提示只在窄屏出现（见 §10）；桌面宽屏一律隐藏，避免两套文案同时列出 */
+    .viewer-hints__list > li[data-input="touch"] {
+      display: none;
+    }
+
+    /* ========================================================================
+     * 7. 页脚（极简）
+     * ====================================================================== */
+    .viewer-footer {
+      flex: 0 0 auto;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-muted);
+      font-size: var(--fs-xs);
+    }
+
+    .viewer-footer__inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--sp-1) var(--sp-4);
+      padding: var(--sp-3) var(--sp-4);
+      /* 右侧留出 DEMO 角标的位置（它是 position:fixed，会压在这一行上） */
+      padding-inline-end: calc(var(--sp-4) + 64px);
+    }
+
+    .viewer-footer__copy {
+      margin: 0;
+      white-space: nowrap;
+    }
+
+    .viewer-footer__links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--sp-1) var(--sp-4);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .viewer-footer__links > li {
+      margin: 0;
+    }
+
+    .viewer-footer__links a {
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+
+    .viewer-footer__links a:hover {
+      color: var(--text-brand);
+    }
+
+    .viewer-footer__note {
+      margin: 0;
+      margin-inline-start: auto;
+      color: var(--text-subtle);
+    }
+
+    /* ========================================================================
+     * 8. 无脚本提示条（body 是 flex 列，<noscript> 会成为其中一项）
+     * ====================================================================== */
+    .viewer-noscript {
+      flex: 0 0 auto;
+      padding: var(--sp-2) var(--sp-4);
+      border-top: 1px solid var(--border-subtle);
+      background: var(--bg);
+    }
+
+    /* <noscript> 本身也是 body 这个 flex 容器的一项：脚本关闭时它包着上面那块提示，
+       必须禁止收缩，否则空间紧张时提示条会被压扁 */
+    body[data-page="viewer"] > noscript {
+      flex: 0 0 auto;
+    }
+
+    /* ========================================================================
+     * 9. 外壳外的焦点环（viewer.css §15 只管 .viewer-shell 内部）
+     * ====================================================================== */
+    .viewer-topbar :where(a, button):focus-visible,
+    .viewer-hints :where(a, button):focus-visible,
+    .viewer-footer :where(a, button):focus-visible {
+      outline: 2px solid var(--brand-500);
+      outline-offset: 2px;
+    }
+
+    /* ========================================================================
+     * 10. 响应式
+     * ====================================================================== */
+    @media (max-width: 767.98px) {
+      /* 窄屏：外壳只剩画布（侧栏已变抽屉），页面允许滚动，
+         否则提示条 + 页脚会把画布压到几乎没有高度 */
+      body[data-page="viewer"] {
+        height: auto;
+        min-height: 100dvh;
+        overflow: visible;
+      }
+
+      .viewer-shell {
+        min-height: 68dvh;
+      }
+
+      .viewer-topbar__inner {
+        gap: var(--sp-2);
+        padding-inline: var(--sp-3);
+      }
+
+      .viewer-topbar__name-sub {
+        display: none;
+      }
+
+      .viewer-topbar__link {
+        padding-inline: var(--sp-2);
+      }
+
+      .viewer-hints__label {
+        display: none;
+      }
+
+      /* 触屏没有「右键 / 滚轮」，提示换成手势说法（键盘用户仍能听到桌面版，
+         因为这是纯 CSS 切换，DOM 文案不变） */
+      .viewer-hints__list > li[data-input="mouse"] {
+        display: none;
+      }
+
+      .viewer-hints__list > li[data-input="touch"] {
+        display: inline-flex;
+      }
+
+      .viewer-footer__inner {
+        padding-inline: var(--sp-3);
+        padding-inline-end: calc(var(--sp-3) + 56px);
+      }
+
+      .viewer-footer__note {
+        margin-inline-start: 0;
+      }
+    }
+
+    @media (max-width: 479.98px) {
+      /* 极窄屏：品牌文字交给 aria-label，把宽度让给两个导航链接 */
+      .viewer-topbar__name {
+        display: none;
+      }
+
+      .viewer-hints {
+        padding-inline: var(--sp-3);
+      }
+
+      .viewer-hints__list {
+        gap: var(--sp-1) var(--sp-3);
+      }
+    }
+
+    /* ========================================================================
+     * 11. 减少动效 / 打印
+     * ====================================================================== */
+    @media (prefers-reduced-motion: reduce) {
+      .skip-link,
+      .viewer-topbar__link,
+      .viewer-topbar__icon-btn {
+        transition: none;
+      }
+    }
+
+    @media print {
+      .viewer-topbar,
+      .viewer-hints,
+      .viewer-footer,
+      .viewer-drawer-toggle,
+      .viewer-scrim,
+      .skip-link {
+        display: none !important;
+      }
+
+      body[data-page="viewer"] {
+        height: auto;
+        overflow: visible;
+      }
+    }
+  </style>
+</head>
+
+<body data-page="viewer">
+  <!-- 键盘用户的第一个焦点：Tab 一次就跳过整条导航 -->
+  <a class="skip-link" href="#viewer-main">跳到投影画布</a>
+
+  <!--
+    简化导航：只保留品牌、返回官网 / 状态页两个入口与主题切换。
+    主题按钮带 data-theme-toggle，与 site/nav.js、status-app.js 用的是同一个钩子：
+    js/viewer/viewer-app.js 应通过 core/theme.js 的 cycleTheme() 接管它
+    （点一次循环 浅色 → 深色 → 跟随系统），并把图标与 aria-label 同步成当前状态。
+  -->
+  <header class="viewer-topbar" id="viewer-topbar" data-role="viewer-topbar">
+    <div class="viewer-topbar__inner">
+      <a class="viewer-topbar__brand" href="../index.html" aria-label="星河 NEWWORK，返回官网首页">
+        <span class="viewer-topbar__mark" aria-hidden="true">
+          <!-- Lucide Box -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+            <path d="m3.3 7 8.7 5 8.7-5"/>
+            <path d="M12 22V12"/>
+          </svg>
+        </span>
+        <span class="viewer-topbar__name">
+          <span>投影预览</span>
+          <span class="viewer-topbar__name-sub">TLSTUDIO LITEMATIC VIEWER</span>
+        </span>
+      </a>
+
+      <nav class="viewer-topbar__nav" aria-label="站点导航">
+        <a class="viewer-topbar__link" href="../index.html">返回官网</a>
+        <a class="viewer-topbar__link" href="../status/">状态页</a>
+      </nav>
+
+      <div class="viewer-topbar__actions">
+        <button type="button" class="viewer-topbar__icon-btn" data-theme-toggle
+                aria-label="切换主题（浅色 / 深色 / 跟随系统）" title="切换主题">
+          <!-- Lucide Sun：JS 接管后按当前主题换成 Moon / Monitor -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2"/>
+            <path d="M12 20v2"/>
+            <path d="m4.93 4.93 1.41 1.41"/>
+            <path d="m17.66 17.66 1.41 1.41"/>
+            <path d="M2 12h2"/>
+            <path d="M20 12h2"/>
+            <path d="m6.34 17.66-1.41 1.41"/>
+            <path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="viewer-main" id="viewer-main" tabindex="-1">
+    <!-- 页面唯一的一级标题：这是全屏工具页，可见区域留给画布，标题只给读屏与 SEO -->
+    <h1 class="viewer-sr-only">在线投影预览</h1>
+
+    <div class="viewer-shell" id="viewer-shell" data-role="viewer-shell">
+      <!-- ===================================================================
+         * 左栏：工具
+         * ================================================================= -->
+      <aside class="viewer-toolbar" id="viewer-toolbar" data-role="toolbar"
+             aria-label="投影工具" data-open="false">
+        <span class="viewer-drawer-handle" aria-hidden="true"></span>
+
+        <!-- 文件 ---------------------------------------------------------- -->
+        <div class="tool-group" role="group" aria-labelledby="viewer-file-title">
+          <p class="tool-group__title" id="viewer-file-title">文件</p>
+          <button type="button" class="tool-btn" data-role="open-file"
+                  aria-describedby="viewer-file-hint" title="打开本地投影文件">
+            <!-- Lucide FolderOpen -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+            </svg>
+            <span class="tool-btn__label">打开文件</span>
+          </button>
+          <p class="viewer-section__hint" id="viewer-file-hint">
+            也可以把文件直接拖到画布上。支持 .litematic / .schematic / .nbt，
+            单文件 ≤ 8 MB、方块数 ≤ 200 万；2 MB 以内全部在浏览器本地解析，不会上传。
+          </p>
+          <!--
+            原生文件选择框：hidden 让它彻底退出 Tab 序列（按钮才是入口），
+            现代浏览器的 input.click() 对 display:none 的文件框依然有效。
+          -->
+          <input type="file" id="viewer-file-input" data-role="file-input" hidden
+                 accept=".litematic,.schematic,.nbt">
+        </div>
+
+        <!-- 视角 ---------------------------------------------------------- -->
+        <div class="tool-group tool-group--grid" role="group" data-role="view-group"
+             aria-labelledby="viewer-view-title">
+          <p class="tool-group__title" id="viewer-view-title">视角</p>
+          <button type="button" class="tool-btn" data-role="view" data-view="iso"
+                  aria-pressed="true" title="等距视角（默认）">
+            <span class="tool-btn__label">等距</span>
+          </button>
+          <button type="button" class="tool-btn" data-role="view" data-view="front"
+                  aria-pressed="false" title="正面（+Z 方向）">
+            <span class="tool-btn__label">正面</span>
+          </button>
+          <button type="button" class="tool-btn" data-role="view" data-view="back"
+                  aria-pressed="false" title="背面（−Z 方向）">
+            <span class="tool-btn__label">背面</span>
+          </button>
+          <button type="button" class="tool-btn" data-role="view" data-view="left"
+                  aria-pressed="false" title="左面（−X 方向）">
+            <span class="tool-btn__label">左面</span>
+          </button>
+          <button type="button" class="tool-btn" data-role="view" data-view="right"
+                  aria-pressed="false" title="右面（+X 方向）">
+            <span class="tool-btn__label">右面</span>
+          </button>
+          <button type="button" class="tool-btn" data-role="view" data-view="top"
+                  aria-pressed="false" title="俯视（+Y 方向）">
+            <span class="tool-btn__label">俯视</span>
+          </button>
+          <button type="button" class="tool-btn" data-role="view" data-view="bottom"
+                  aria-pressed="false" title="仰视（−Y 方向）">
+            <span class="tool-btn__label">仰视</span>
+          </button>
+        </div>
+
+        <!-- 渲染模式 ------------------------------------------------------ -->
+        <div class="tool-group tool-group--grid tool-group--grid-2" role="group"
+             data-role="mode-group" aria-labelledby="viewer-mode-title">
+          <p class="tool-group__title" id="viewer-mode-title">渲染模式</p>
+          <button type="button" class="tool-btn" data-role="mode" data-mode="texture"
+                  aria-pressed="true" title="按方块贴图渲染（需要加载资源包贴图）">
+            <!-- Lucide Image -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
+              <circle cx="9" cy="9" r="2"/>
+              <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+            </svg>
+            <span class="tool-btn__label">贴图</span>
+          </button>
+          <button type="button" class="tool-btn" data-role="mode" data-mode="solid"
+                  aria-pressed="false" title="按方块平均色渲染，不请求任何贴图">
+            <!-- Lucide Palette -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/>
+              <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/>
+              <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>
+              <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/>
+              <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>
+            </svg>
+            <span class="tool-btn__label">纯色</span>
+          </button>
+        </div>
+
+        <!-- 层范围 -------------------------------------------------------- -->
+        <div class="tool-group" role="group" aria-labelledby="viewer-layer-title">
+          <p class="tool-group__title" id="viewer-layer-title">
+            <span>层范围</span>
+            <span class="viewer-section__hint" data-role="layer-count">—</span>
+          </p>
+
+          <div class="layer-slider" data-role="layer-slider">
+            <div class="layer-slider__head">
+              <!-- 两个手柄各有 aria-label，标题用 <span> 而不是 <label for>：
+                   一个 label 只能关联一个控件，挂到「起点」上会把「区间」念成「起始层」。 -->
+              <span class="layer-slider__label">渲染高度区间</span>
+              <output class="layer-slider__value" data-role="layer-value" aria-live="off">未载入</output>
+            </div>
+
+            <div class="layer-slider__control">
+              <span class="layer-slider__track" aria-hidden="true"></span>
+              <span class="layer-slider__fill" data-role="layer-fill" aria-hidden="true"></span>
+              <input class="layer-slider__range" type="range" id="viewer-layer-from"
+                     data-role="layer-from" data-handle="from"
+                     min="0" max="0" step="1" value="0" aria-label="起始层" disabled>
+              <input class="layer-slider__range" type="range" id="viewer-layer-to"
+                     data-role="layer-to" data-handle="to"
+                     min="0" max="0" step="1" value="0" aria-label="结束层" disabled>
+            </div>
+
+            <div class="layer-slider__ticks" aria-hidden="true">
+              <span>Y 0</span>
+              <span data-role="layer-max">Y 0</span>
+            </div>
+
+            <p class="layer-slider__hint">
+              只渲染选中的高度区间；拖动手柄或聚焦后用方向键微调。
+            </p>
+          </div>
+        </div>
+
+        <!-- 显示选项 ------------------------------------------------------ -->
+        <div class="tool-group" role="group" aria-labelledby="viewer-display-title">
+          <p class="tool-group__title" id="viewer-display-title">显示选项</p>
+
+          <label class="check">
+            <input class="checkbox" type="checkbox" data-option="grid" checked>
+            <span>网格</span>
+          </label>
+          <label class="check">
+            <input class="checkbox" type="checkbox" data-option="axes">
+            <span>坐标轴</span>
+          </label>
+          <label class="check">
+            <input class="checkbox" type="checkbox" data-option="outline">
+            <span>方块边框</span>
+          </label>
+
+          <p class="viewer-option-range" aria-hidden="true">
+            <span>环境光强度</span>
+            <output class="viewer-option-range__value" data-role="ambient-value" for="viewer-ambient">60%</output>
+          </p>
+          <input class="viewer-option-range__input" type="range" id="viewer-ambient"
+                 data-option="ambient" min="0" max="100" step="5" value="60"
+                 aria-label="环境光强度（0% 只剩环境色，100% 接近全亮）">
+        </div>
+
+        <!-- 输出 ---------------------------------------------------------- -->
+        <div class="tool-group tool-group--grid tool-group--grid-2" role="group"
+             aria-labelledby="viewer-output-title">
+          <p class="tool-group__title" id="viewer-output-title">输出</p>
+          <button type="button" class="tool-btn" data-role="screenshot"
+                  title="把当前视角保存为 PNG">
+            <!-- Lucide Camera -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+              <circle cx="12" cy="13" r="3"/>
+            </svg>
+            <span class="tool-btn__label">截图</span>
+          </button>
+          <button type="button" class="tool-btn" data-role="reset-view"
+                  title="回到初始等距视角（双击画布同效）">
+            <!-- Lucide RotateCcw -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+            </svg>
+            <span class="tool-btn__label">重置视角</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- ===================================================================
+         * 中栏：画布
+         * ================================================================= -->
+      <div class="viewer-canvas-wrap" id="viewer-canvas-wrap" data-role="canvas-wrap">
+        <!--
+          role="img"：画布本身是「视图」，可操作的部分都在左栏（真按钮），
+          读屏用户不必进入一个无法操作的画布。双击复位、拖拽旋转是鼠标/触屏的加速方式。
+          渲染器接管后如需键盘控制，自行补 tabindex 与键盘事件。
+        -->
+        <canvas id="viewer-canvas" width="960" height="540" role="img"
+                aria-label="投影模型的三维预览视图"
+                aria-describedby="viewer-hints">你的浏览器不支持 canvas，无法显示三维预览；右栏仍会列出文件的方块统计。</canvas>
+
+        <!-- HUD：逐帧刷新，交给读屏就是噪声；同样的数字在右栏有语义化版本 -->
+        <div class="viewer-hud" id="viewer-hud" aria-hidden="true">
+          <span class="viewer-hud__item" data-role="hud-fps" data-level="idle">
+            <span class="viewer-hud__label">FPS</span>
+            <span class="viewer-hud__value">--</span>
+          </span>
+          <span class="viewer-hud__item" data-role="hud-blocks">
+            <span class="viewer-hud__label">方块</span>
+            <span class="viewer-hud__value">--</span>
+          </span>
+          <span class="viewer-hud__item" data-role="hud-size">
+            <span class="viewer-hud__label">尺寸</span>
+            <span class="viewer-hud__value">--</span>
+          </span>
+        </div>
+
+        <!--
+          空状态 / 拖拽入口：本身是 <button>，键盘与触屏都能直接触发文件选择。
+          aria-label 把可访问名压成一句短语 —— 否则按钮名会把整张卡片的文案
+          （含格式清单）全念一遍，读屏用户要听十几秒才知道这是个「选文件」按钮。
+        -->
+        <button type="button" class="dropzone" id="viewer-dropzone" data-role="dropzone"
+                aria-label="选择投影文件" aria-describedby="viewer-dropzone-hint">
+          <span class="dropzone__icon" aria-hidden="true">
+            <!-- Lucide Upload -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" x2="12" y1="3" y2="15"/>
+            </svg>
+          </span>
+          <span class="dropzone__title">点击选择文件，或把投影文件拖到这里</span>
+          <span class="dropzone__hint" id="viewer-dropzone-hint">
+            支持 .litematic / .schematic / .nbt，单文件 ≤ 8 MB。2 MB 以内的文件在你的浏览器里解析，
+            不会上传；更大的文件才会经闸机上传到服务端解析。
+          </span>
+          <span class="dropzone__formats" aria-hidden="true">
+            <span class="dropzone__format">.litematic</span>
+            <span class="dropzone__format">.schematic</span>
+            <span class="dropzone__format">.nbt</span>
+          </span>
+        </button>
+
+        <!-- 整块画布投放提示：已有模型时再拖新文件用，拖拽期间去掉 hidden -->
+        <div class="viewer-dropveil" data-role="dropveil" hidden>
+          <span>松开即可载入新的投影文件</span>
+        </div>
+
+        <!-- 加载遮罩：hidden 显隐；进度未知时加 .is-indeterminate -->
+        <div class="viewer-loading" id="viewer-loading" data-role="loading" hidden>
+          <div class="viewer-loading__box">
+            <div class="viewer-loading__ring" data-role="loading-ring" role="progressbar"
+                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="解析进度">
+              <span class="viewer-loading__percent" data-role="loading-percent">0<small>%</small></span>
+            </div>
+            <p class="viewer-loading__stage" data-role="loading-stage"
+               role="status" aria-live="polite" aria-atomic="true">正在读取文件…</p>
+            <p class="viewer-loading__detail" data-role="loading-detail">准备中</p>
+            <div class="viewer-loading__bar" aria-hidden="true">
+              <span class="viewer-loading__bar-fill" data-role="loading-bar"></span>
+            </div>
+            <button type="button" class="btn btn-sm viewer-loading__cancel" data-role="cancel-load">
+              取消
+            </button>
+          </div>
+        </div>
+
+        <!-- 错误卡：role=alert 一旦去掉 hidden 就会被读屏念出来 -->
+        <div class="viewer-error" id="viewer-error" data-role="viewer-error" role="alert" hidden>
+          <span class="viewer-error__icon" aria-hidden="true">
+            <!-- Lucide TriangleAlert -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>
+              <path d="M12 9v4"/>
+              <path d="M12 17h.01"/>
+            </svg>
+          </span>
+          <div class="viewer-error__body">
+            <p class="viewer-error__title" data-role="error-title">无法加载这个文件</p>
+            <p class="viewer-error__msg" data-role="error-message">文件可能已损坏，或不是受支持的投影格式。</p>
+            <code class="viewer-error__code" data-role="error-code" hidden></code>
+            <div class="viewer-error__actions">
+              <button type="button" class="btn btn-sm btn-primary" data-role="error-retry">重新选择文件</button>
+              <button type="button" class="btn btn-sm" data-role="error-dismiss">关闭</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===================================================================
+         * 右栏：文件信息
+         * ================================================================= -->
+      <aside class="viewer-info" id="viewer-info" data-role="info-panel"
+             aria-labelledby="viewer-info-title" data-open="false">
+        <span class="viewer-drawer-handle" aria-hidden="true"></span>
+
+        <div class="viewer-panel__head">
+          <h2 class="viewer-panel__head-title" id="viewer-info-title">文件信息</h2>
+          <span class="viewer-badge" data-role="source-badge" hidden>本地文件</span>
+        </div>
+
+        <div class="viewer-panel__body">
+          <!-- 基本属性 ---------------------------------------------------- -->
+          <section class="viewer-section" aria-label="基本属性">
+            <dl class="viewer-meta">
+              <dt class="viewer-meta__key">名称</dt>
+              <dd class="viewer-meta__value viewer-meta__value--mono" data-role="file-name">未载入</dd>
+
+              <dt class="viewer-meta__key">文件大小</dt>
+              <dd class="viewer-meta__value" data-role="file-bytes">—</dd>
+
+              <dt class="viewer-meta__key">尺寸</dt>
+              <dd class="viewer-meta__value" data-role="file-size">—</dd>
+
+              <dt class="viewer-meta__key">方块总数</dt>
+              <dd class="viewer-meta__value" data-role="block-total">—</dd>
+
+              <dt class="viewer-meta__key">区域数</dt>
+              <dd class="viewer-meta__value" data-role="region-total">—</dd>
+
+              <dt class="viewer-meta__key">MC 版本</dt>
+              <dd class="viewer-meta__value" data-role="mc-version">—</dd>
+            </dl>
+          </section>
+
+          <!-- 每层方块数 -------------------------------------------------- -->
+          <section class="viewer-section" aria-labelledby="viewer-layers-title">
+            <h3 class="viewer-section__title" id="viewer-layers-title">
+              <span>每层方块数</span>
+              <span class="viewer-section__hint" data-role="layer-total">—</span>
+            </h3>
+
+            <div class="layer-histogram" data-role="layer-histogram">
+              <p class="viewer-empty" data-role="histogram-empty">
+                载入投影后，这里显示每层（Y 轴）的方块数量分布。
+              </p>
+
+              <!--
+                柱状图：JS 往 chart 里插入 .layer-histogram__bar（写 style 的 --bar-height，0–100）。
+                柱子需要键盘可达时加 tabindex="0"，悬浮/聚焦时更新 tip 的 --tip-x 与文案。
+              -->
+              <div class="layer-histogram__chart" data-role="histogram-chart"
+                   role="group" aria-label="每层方块数柱状图" hidden>
+                <span class="layer-histogram__tip" data-role="histogram-tip" hidden></span>
+              </div>
+
+              <div class="layer-histogram__axis" data-role="histogram-axis" hidden>
+                <span data-role="histogram-axis-min">Y 0</span>
+                <span data-role="histogram-axis-max">Y —</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- 方块统计 ---------------------------------------------------- -->
+          <section class="viewer-section" aria-labelledby="viewer-blocks-title">
+            <h3 class="viewer-section__title" id="viewer-blocks-title">
+              <span>方块统计</span>
+              <span class="viewer-section__hint" data-role="block-kinds">—</span>
+            </h3>
+
+            <p class="viewer-empty" data-role="block-stats-empty">
+              载入投影后，这里按数量降序列出方块种类与占比（最多 50 项）。
+            </p>
+
+            <div class="block-stats__head" data-role="block-stats-head" hidden>
+              <span>方块</span>
+              <span>数量 · 占比</span>
+            </div>
+
+            <!--
+              列表行由 JS 生成，结构固定为：
+              <li class="block-stat" style="--ratio:12.5; --swatch:<运行时取色>">
+                <span class="block-stat__fill" aria-hidden="true"></span>
+                <span class="block-stat__swatch" aria-hidden="true"></span>
+                <span class="block-stat__name">minecraft:stone</span>
+                <span class="block-stat__count">1,204</span>
+                <span class="block-stat__pct">12.5%</span>
+              </li>
+              色块颜色来自运行时调色板（CSS 里的 --swatch 只是兜底），本文件不写任何颜色。
+            -->
+            <ul class="block-stats" data-role="block-stats" aria-label="方块种类统计" hidden></ul>
+          </section>
+
+          <!-- 材质来源 ---------------------------------------------------- -->
+          <section class="viewer-section" aria-labelledby="viewer-texture-title">
+            <h3 class="viewer-section__title" id="viewer-texture-title">材质来源</h3>
+            <p class="viewer-note" data-role="texture-source">
+              贴图取自 Minecraft Java 版官方资源包，由站点本地缓存后按方块 ID 匹配；
+              资源包里没有的方块（模组方块、尚未适配的新方块）会自动回退成纯色块，不影响几何与统计。
+            </p>
+            <p class="viewer-note">
+              切到「纯色」模式后不再请求任何贴图，弱网或贴图加载失败时也能看清结构。
+            </p>
+          </section>
+        </div>
+      </aside>
+
+      <!--
+        <1024px 时左右栏变成贴边抽屉：没有这两个开关，窄屏用户就打不开侧栏。
+        ≥1024px 时由本页样式隐藏；aria-expanded 与 aside 的 data-open 由 JS 同步。
+      -->
+      <button type="button" class="viewer-drawer-toggle viewer-drawer-toggle--left"
+              data-role="toggle-toolbar" aria-controls="viewer-toolbar" aria-expanded="false">
+        <!-- Lucide PanelLeft -->
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <rect width="18" height="18" x="3" y="3" rx="2"/>
+          <path d="M9 3v18"/>
+        </svg>
+        <span>工具</span>
+      </button>
+
+      <button type="button" class="viewer-drawer-toggle viewer-drawer-toggle--right"
+              data-role="toggle-info" aria-controls="viewer-info" aria-expanded="false">
+        <!-- Lucide PanelRight -->
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <rect width="18" height="18" x="3" y="3" rx="2"/>
+          <path d="M15 3v18"/>
+        </svg>
+        <span>信息</span>
+      </button>
+
+      <!-- 抽屉遮罩：点一下关闭；tabindex="-1" 让它不进 Tab 序列（关闭靠两个开关或 ESC） -->
+      <button type="button" class="viewer-scrim" data-role="scrim"
+              aria-label="关闭侧栏" tabindex="-1"></button>
+    </div>
+  </main>
+
+  <!--
+    底部操作提示。canvas 的 aria-describedby 指向这里，
+    所以读屏用户也能听到「拖拽旋转 / 滚轮缩放 / 右键平移 / 双击复位」。
+    触屏设备（<768px）用 CSS 换成手势说法：触屏没有右键和滚轮，
+    直接照搬桌面文案等于给用户一条走不通的指令。
+  -->
+  <div class="viewer-hints" id="viewer-hints" data-role="hints">
+    <p class="viewer-hints__label">画布操作</p>
+    <ul class="viewer-hints__list">
+      <li data-input="mouse"><span class="viewer-kbd">左键拖拽</span>旋转</li>
+      <li data-input="mouse"><span class="viewer-kbd">滚轮</span>缩放</li>
+      <li data-input="mouse"><span class="viewer-kbd">右键拖拽</span>平移</li>
+      <li data-input="mouse"><span class="viewer-kbd">双击</span>复位视角</li>
+      <li data-input="touch"><span class="viewer-kbd">单指拖动</span>旋转</li>
+      <li data-input="touch"><span class="viewer-kbd">双指捏合</span>缩放</li>
+      <li data-input="touch"><span class="viewer-kbd">双指拖动</span>平移</li>
+      <li data-input="touch"><span class="viewer-kbd">双击</span>复位视角</li>
+    </ul>
+  </div>
+
+  <noscript>
+    <div class="viewer-noscript">
+      <div class="alert alert-warn" role="status">
+        <span class="alert-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>
+            <path d="M12 9v4"/>
+            <path d="M12 17h.01"/>
+          </svg>
+        </span>
+        <div class="alert-body">
+          <p class="alert-title">当前浏览器未启用 JavaScript</p>
+          <p class="alert-desc">
+            投影解析与三维渲染都依赖 WebGL2 与脚本，禁用脚本时这一页无法显示模型。
+            请允许本站运行脚本后刷新；需要查看服务状态可以去状态页。
+          </p>
+        </div>
+      </div>
+    </div>
+  </noscript>
+
+  <footer class="viewer-footer" data-role="viewer-footer">
+    <div class="viewer-footer__inner">
+      <!-- 年份写静态值只为无 JS 时不留空；页面脚本会按当前年份覆盖 -->
+      <p class="viewer-footer__copy">© <span data-role="footer-year">2026</span> 星河 NEWWORK</p>
+
+      <ul class="viewer-footer__links">
+        <li><a href="../index.html">官网首页</a></li>
+        <li><a href="../status/">服务状态</a></li>
+        <li><a href="../services/">服务明细</a></li>
+      </ul>
+
+      <!-- 合规声明：备案信息由后台配置，见 core/compliance.js -->
+      <p class="viewer-footer__note"><span data-compliance>本站尚未填写备案信息。</span></p>
+    </div>
+
+    <!--
+      DEMO 角标（docs/ARCHITECTURE.md §3 / STATUS-MODEL.md §8 强制）。样式在 overlays.css，
+      固定右下角、不可关闭、不遮挡交互；gate/ui.js 的 mountDemoBadge() 发现同类节点会直接复用，
+      不会重复挂一个。
+    -->
+  </footer>
+
+  <!-- 页面唯一入口：解析、渲染、工具栏与右栏都由它接管 -->
+  <script type="module" src="../js/viewer/viewer-app.js"></script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+{
+  "name": "星河 NEWWORK",
+  "short_name": "星河",
+  "description": "一个充满创意与冒险的 Minecraft 服务器：生电、建筑与实时状态监测。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "/?utm_source=manifest",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "categories": ["games", "entertainment", "social"],
+  "icons": [
+    {
+      "src": "/assets/img/favicon-32.png",
+      "sizes": "32x32",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/img/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/img/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/img/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "服务器状态",
+      "short_name": "状态",
+      "description": "查看各线路实时状态与历史可用率",
+      "url": "/status/",
+      "icons": [{ "src": "/assets/img/favicon-32.png", "sizes": "32x32" }]
+    },
+    {
+      "name": "投影预览",
+      "short_name": "投影",
+      "description": "在线打开 .litematic 投影文件",
+      "url": "/viewer/",
+      "icons": [{ "src": "/assets/img/favicon-32.png", "sizes": "32x32" }]
+    }
+  ],
+  "prefer_related_applications": false
+}
