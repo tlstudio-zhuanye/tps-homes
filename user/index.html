@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <!--
+    XINGHE 用户中心 · 静态骨架
+    ============================================================================
+    这个文件只负责结构与语义：样式全部来自 assets/css（复用 admin.css 的
+    .login-shell / .user-center-card / .bind-* / .permission-hint 与 site.css 的
+    .site-nav / .site-footer），行为归 web/js/user/user-app.js（再由它调用 oauth.js）。
+
+    两种状态、同一个页面：
+      ① #login-shell  未登录 —— 用户中心卡片（QQ / 微信 大按钮 + 皮肤站登录入口）
+      ② #account-shell 已登录 —— 头像 + 昵称 + 绑定状态 + 我的服务器角色 / 作品 / 设置
+
+    为什么默认渲染未登录态、把账号态标 hidden：
+      能判断「是否已登录」的只有脚本（会话在浏览器里，只有 JS 读得到）。
+      先画登录卡片、脚本确认会话有效后再换成账号态，任何情况下都不会白屏；
+      反过来（默认空白 + 等脚本）在脚本加载失败时就是一块白板。
+
+    切换契约（user-app.js 负责）：loginShell.hidden / accountShell.hidden 互斥切换。
+    [hidden] 由 base.css 的全局 `[hidden]{display:none!important}` 兜住，
+    不会被 .login-shell 的 display:grid 覆盖。
+
+    脚本依赖的钩子（id 唯一，data-role 供 querySelector 用）：
+      未登录：login-shell / login-title / oauth-grid / oauth-hint /
+              login-notice / gate-note
+      已登录：account-shell / account-name / account-uid / avatar / account-tags /
+              account-actions / bind-list / roles / works / settings
+      公共：  theme-toggle / announcer / footer-year / site-footer
+
+    QQ / 微信登录是「预留」而非「可用」：两个按钮默认 disabled，
+    文案写明即将开放；服务端把 enabled/configured 打开后，user-app.js 会自动
+    把它们换成可点状态 —— 前端不需要改代码，这也是保留 data-provider 的原因。
+  -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <title>用户中心 · 星河 NEWWORK</title>
+  <meta name="description" content="星河 NEWWORK用户中心：第三方账号绑定、我的服务器角色与个人作品。QQ / 微信登录即将开放，当前请使用皮肤站账号。">
+  <!-- 个人中心没有可被索引的公共内容，连路径都不必暴露给搜索引擎 -->
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <!-- 最终取值由 core/theme.js 改写成 --bg 的实际颜色，这里只给浅色初值防闪 -->
+  <meta name="theme-color" content="#ffffff">
+
+  <!--
+    防闪烁主题脚本：必须早于任何样式表，且不能是 module（module 默认 defer，
+    等它跑起来页面早画完一帧浅色了）。读写的键与数据形状必须与 core/storage.js
+    一致：localStorage['xinghe:theme'] 存的是 JSON 包装体 { v: 偏好, e: 过期时间戳 }。
+    任何一步失败（隐私模式禁用存储、值被改坏）都静默回落到 light，绝不阻断渲染。
+  -->
+  <script>
+    (function () {
+      'use strict';
+      var resolved = 'light';
+      var pref = 'system';
+      try {
+        var raw = window.localStorage.getItem('xinghe:theme');
+        if (raw) {
+          var box = JSON.parse(raw);
+          pref = (box && typeof box === 'object' && 'v' in box) ? box.v : box;
+          // storage.js 的过期语义：过期即视为没存过
+          if (box && typeof box === 'object' && box.e && Date.now() > box.e) pref = 'system';
+        }
+      } catch (e) {
+        pref = 'system';
+      }
+      if (pref === 'light' || pref === 'dark') {
+        resolved = pref;
+      } else {
+        pref = 'system';
+        try {
+          // 与 core/theme.js 用同一个判据，避免首屏与后续渲染对不上
+          if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) resolved = 'dark';
+        } catch (e) {
+          resolved = 'light';
+        }
+      }
+      var root = document.documentElement;
+      // data-theme 只写解析结果：tokens.css 只认 light/dark，写 "system" 会让深色模式失效
+      root.setAttribute('data-theme', resolved);
+      // 偏好单独留一个属性，方便调试与后续样式钩子区分「用户选了深色」与「跟随系统得到深色」
+      root.setAttribute('data-theme-preference', pref);
+    })();
+  </script>
+
+  <!--
+    样式表顺序即层叠顺序：令牌 → 基础 → 组件 → 浮层 → 后台/用户中心 → 站点骨架。
+    admin.css 排在 site.css 之前：它提供 .login-* / .user-center-card / .bind-* /
+    .permission-hint，而 site.css 提供 .site-nav / .site-footer / .site-inner，
+    两组类名不重叠，顺序只影响「同名时谁赢」，这里没有同名冲突。
+  -->
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/overlays.css">
+  <link rel="stylesheet" href="../assets/css/admin.css">
+  <link rel="stylesheet" href="../assets/css/site.css">
+
+  <!--
+    页面级补丁：只补 admin.css / site.css 没覆盖的 7 处，全部引用 tokens 变量，
+    不出现任何颜色字面量。就近写在这里而不是改共享样式表：这些规则只服务于本页，
+    改 admin.css 会把影响面扩到后台。
+  -->
+  <style>
+    /* 1) 主区域留白：导航是 sticky，main 自己给上下呼吸空间 */
+    .user-page {
+      padding-block: clamp(var(--sp-6), 4vw, var(--sp-10));
+    }
+
+    /* 2) 未登录卡片：.login-shell 原本是「整屏门厅」（min-height:100vh + 居中），
+          放进页面流里会把页脚顶到屏幕外，这里把它改成一个带边框的区块。
+          渐变底保留 —— 它是 --grad-hero，深色模式自动换一套。 */
+    .login-shell--inline {
+      min-height: 0;
+      padding-block: clamp(var(--sp-8), 6vw, var(--sp-12));
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-2);
+    }
+
+    /* .login-shell__inner 默认是「品牌区 + 卡片」两列，本页只有卡片一列；
+       单列时 max-width 必须收紧，否则卡片会被拉到 960px 宽、行宽过长 */
+    .login-shell--inline .login-shell__inner {
+      grid-template-columns: minmax(0, 1fr);
+      max-width: 520px;
+    }
+
+    /* 3) QQ / 微信 两个大按钮：窄屏上下排、≥480px 并排 */
+    .oauth-grid {
+      display: grid;
+      gap: var(--sp-3);
+    }
+
+    @media (min-width: 480px) {
+      .oauth-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    /* 命中区加大：这是本页最主要的两个目标 */
+    .oauth-btn {
+      min-height: 52px;
+      font-size: var(--fs-md);
+    }
+
+    /* 4) 「即将开放」说明：与按钮左对齐，不抢视觉焦点 */
+    .oauth-hint {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--sp-2);
+      margin: 0;
+      font-size: var(--fs-xs);
+      line-height: var(--lh-snug);
+      color: var(--text-muted);
+    }
+
+    .oauth-hint > svg {
+      flex: none;
+      margin-top: 2px;
+      color: var(--text-subtle);
+    }
+
+    /* 5) 已登录卡片：单列内容，行宽收到 --container-narrow 以内 */
+    .user-account {
+      max-width: var(--container-narrow);
+      margin-inline: auto;
+    }
+
+    /* 6) 闸机状态行（复用 .login-shell__foot 的排版，这里只补按钮对齐） */
+    .login-shell__foot .btn {
+      min-height: 28px;
+    }
+
+    /* 7) 设置区：fieldset 复位 + 单选项横排。
+          浏览器默认给 fieldset 加了边框与内边距，会和卡片里的其他区块错位 */
+    .user-fieldset {
+      border: 0;
+      margin: 0;
+      padding: 0;
+      min-width: 0;
+    }
+
+    .user-fieldset + .user-fieldset {
+      margin-top: var(--sp-4);
+    }
+
+    .user-fieldset__legend {
+      padding: 0;
+      margin-bottom: var(--sp-1);
+      font-size: var(--fs-xs);
+      color: var(--text-subtle);
+    }
+
+    .user-setting-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 var(--sp-4);
+    }
+
+    /* 8) 图标基线：与 core/icons.js 注入的 .mc-icon 规则同源。
+          JS 用 createElementNS 直接造 <svg>，不会触发那边的一次性注入，
+          这里补一份，保证图标和文字在同一基线上。 */
+    .mc-icon {
+      display: inline-block;
+      vertical-align: middle;
+      flex: 0 0 auto;
+      overflow: visible;
+    }
+  </style>
+</head>
+
+<body id="top">
+  <!-- 键盘用户的第一个焦点：Tab 一次就跳过整条导航。
+       直接复用 admin.css 的 .admin-skip-link（它已覆盖用户中心），不再复制一份样式。 -->
+  <a class="admin-skip-link" href="#main">跳到主要内容</a>
+
+  <!--
+    简化导航：只保留「回首页 / 状态 / 用户中心」三个入口 + 皮肤站、状态页快捷图标 + 主题切换。
+    与首页 .site-nav 共用同一套类名（site.css），但刻意不加载 js/site/nav.js：
+    那个模块负责首页的滚动高亮与锚点滚动，本页没有锚点区块，引入只会多一层耦合。
+    主题切换按钮由 user-app.js 渲染图标与 aria-label（三态：浅色 / 深色 / 跟随系统）。
+  -->
+  <header class="site-nav" data-role="user-nav">
+    <div class="site-nav__inner">
+      <a class="site-nav__brand" href="../index.html" aria-label="星河 NEWWORK，返回首页">
+        <img class="site-nav__logo" src="../assets/img/logo.png" alt=""
+             width="34" height="34" decoding="async">
+        <span class="site-nav__name">
+          <span>星河 NEWWORK</span>
+          <span class="site-nav__name-sub">用户中心</span>
+        </span>
+      </a>
+
+      <nav aria-label="主导航">
+        <ul class="site-nav__menu">
+          <li><a class="site-nav__link" href="../index.html">首页</a></li>
+          <li><a class="site-nav__link" href="../status/">服务状态</a></li>
+          <li><a class="site-nav__link" href="../viewer/">投影预览</a></li>
+          <li><a class="site-nav__link is-active" href="./" aria-current="page">用户中心</a></li>
+        </ul>
+      </nav>
+
+      <div class="site-nav__actions">
+        <a class="site-nav__icon-btn" href="https://skin.tlstudio.top/" target="_blank" rel="noopener noreferrer"
+           aria-label="皮肤站（在新窗口打开）" title="皮肤站">
+          <span data-icon="palette" data-icon-size="18" aria-hidden="true"></span>
+        </a>
+        <a class="site-nav__icon-btn" href="../status/" target="_blank" rel="noopener noreferrer"
+           aria-label="服务状态页（在新窗口打开）" title="服务状态页">
+          <span data-icon="activity" data-icon-size="18" aria-hidden="true"></span>
+        </a>
+        <!-- 图标与 aria-label 由 user-app.js 每次渲染时重写 -->
+        <button type="button" class="site-nav__icon-btn" data-role="theme-toggle"
+                aria-label="切换主题" title="切换主题（浅色 / 深色 / 跟随系统）">
+          <span data-icon="sun" data-icon-size="18" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1" class="user-page">
+    <!-- 状态播报：切换「未登录 / 已登录 / 登录中」时读屏能听到变化 -->
+    <p class="sr-only" role="status" aria-live="polite" data-role="announcer"></p>
+
+    <div class="site-inner">
+      <noscript>
+        <div class="alert alert-warn mb-6">
+          <div class="alert-body">
+            <p class="alert-title">当前浏览器未启用 JavaScript</p>
+            <p class="alert-desc">
+              用户中心依赖脚本读取登录状态。你仍然可以使用下方的皮肤站入口登录游戏，
+              或者前往状态页查看服务是否正常。
+            </p>
+          </div>
+        </div>
+      </noscript>
+
+      <!-- =====================================================================
+         * ① 未登录：用户中心卡片
+         * 两个第三方按钮默认 disabled —— 没有脚本时也绝不假装能点。
+         * ================================================================== -->
+      <section class="login-shell login-shell--inline" id="login-shell" data-shell="login"
+               aria-labelledby="login-title">
+        <div class="login-shell__bg" aria-hidden="true"></div>
+
+        <div class="login-shell__inner">
+          <div class="login-card">
+            <div class="login-card__head">
+              <h1 class="login-card__title" id="login-title" tabindex="-1">用户中心</h1>
+              <p class="login-card__desc">
+                登录后可以查看第三方账号绑定状态、服务器角色与我的作品。
+                这些功能仍在开发中，当前只提供入口。
+              </p>
+            </div>
+
+            <div class="login-card__form">
+              <!-- user-app.js 会按服务端返回的 providers 重建这里；下面是脚本未运行时的兜底 -->
+              <div class="oauth-grid" data-role="oauth-grid">
+                <button type="button" class="btn btn-outline btn-lg oauth-btn" data-provider="qq"
+                        disabled aria-describedby="oauth-hint">
+                  <span data-icon="message-circle" data-icon-size="20" aria-hidden="true"></span>
+                  <span>使用 QQ 登录</span>
+                </button>
+                <button type="button" class="btn btn-outline btn-lg oauth-btn" data-provider="wechat"
+                        disabled aria-describedby="oauth-hint">
+                  <span data-icon="message-square" data-icon-size="20" aria-hidden="true"></span>
+                  <span>使用微信登录</span>
+                </button>
+              </div>
+
+              <p class="oauth-hint" id="oauth-hint">
+                <span data-icon="lock" data-icon-size="14" aria-hidden="true"></span>
+                <span data-role="oauth-hint-text">QQ / 微信登录即将开放（功能开发中），当前仅支持皮肤站账号。</span>
+              </p>
+
+              <div class="divider-text" role="presentation">或</div>
+
+              <a class="btn btn-primary btn-block" href="https://skin.tlstudio.top/" target="_blank" rel="noopener noreferrer">
+                <span data-icon="external-link" data-icon-size="18" aria-hidden="true"></span>
+                使用皮肤站账号登录<span class="sr-only">（在新窗口打开）</span>
+              </a>
+
+              <!-- 会话 / 回调错误等需要常驻的说明；内容由 user-app.js 写入 -->
+              <div data-role="login-notice" hidden></div>
+
+              <p class="login-card__foot">
+                本站尚未开放站内注册：进服所需的邀请码请在 QQ 群内向管理员领取。
+              </p>
+            </div>
+          </div>
+
+          <!-- 闸机状态行：安全通道没建好时如实说明，并给一个重试入口。
+               刻意不使用全屏闸机遮罩 —— 本页首屏内容（登录方式说明）不依赖任何接口，
+               用遮罩挡住它只会让用户看不到「功能开发中」这句关键信息。 -->
+          <p class="login-shell__foot" data-role="gate-note" hidden></p>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+         * ② 已登录：账号卡片
+         * 结构按 admin.css §11 的标记契约，内部内容全部由 user-app.js 填充。
+         * 默认 hidden：只有拿到真实账号才会显示，绝不用假数据占位。
+         * ================================================================== -->
+      <section class="user-account" id="account-shell" data-shell="account"
+               aria-labelledby="account-name" hidden>
+        <div class="user-center-card">
+          <div class="user-center-card__head">
+            <div class="user-center-card__avatar" data-role="avatar" aria-hidden="true"></div>
+
+            <div class="user-center-card__id">
+              <h1 class="user-center-card__name" id="account-name" data-role="account-name" tabindex="-1">玩家</h1>
+              <p class="user-center-card__uid" data-role="account-uid">—</p>
+              <div class="user-center-card__tags" data-role="account-tags"></div>
+            </div>
+
+            <div class="user-center-card__actions" data-role="account-actions"></div>
+          </div>
+
+          <div class="user-center-card__body">
+            <section class="user-center-card__section" aria-labelledby="bind-title">
+              <h2 class="user-center-card__section-title" id="bind-title">
+                账号绑定
+                <span class="user-center-card__section-note" id="bind-note">第三方登录开发中</span>
+              </h2>
+              <ul class="bind-list" data-role="bind-list"></ul>
+            </section>
+
+            <section class="user-center-card__section" aria-labelledby="roles-title">
+              <h2 class="user-center-card__section-title" id="roles-title">
+                我的服务器角色
+                <span class="user-center-card__section-note">功能开发中</span>
+              </h2>
+              <div data-role="roles"></div>
+            </section>
+
+            <section class="user-center-card__section" aria-labelledby="works-title">
+              <h2 class="user-center-card__section-title" id="works-title">
+                我的作品
+                <span class="user-center-card__section-note">功能开发中</span>
+              </h2>
+              <div data-role="works"></div>
+            </section>
+
+            <section class="user-center-card__section" aria-labelledby="settings-title">
+              <h2 class="user-center-card__section-title" id="settings-title">
+                设置
+                <span class="user-center-card__section-note">仅保存在本机浏览器</span>
+              </h2>
+              <div data-role="settings"></div>
+            </section>
+          </div>
+
+          <div class="user-center-card__foot">
+            <span>账号信息来自 <code>GET /user/me</code>，仅用于本页展示。</span>
+            <a class="user-center-card__link" href="../index.html">返回首页</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!--
+    页脚：站点信息 + 链接 + 合规声明。
+    DEMO 角标由 gate/ui.js 的 mountDemoBadge() 挂在 body 末尾（position:fixed 右下角），
+    这里给底部留出避让空间，避免最后一行文字被角标压住。
+  -->
+  <footer class="site-footer" data-role="site-footer" style="padding-bottom: calc(var(--sp-16) + env(safe-area-inset-bottom, 0px))">
+    <div class="site-footer__inner">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a class="footer-brand__head" href="../index.html">
+            <img class="footer-brand__logo" src="../assets/img/logo.png" alt=""
+                 width="34" height="34" loading="lazy" decoding="async">
+            <span>星河 NEWWORK</span>
+          </a>
+          <p class="footer-brand__desc">
+            一个由玩家共同维护的 Minecraft 服务器：Java 版外置登录、在线投影预览、完整服务状态监测。
+          </p>
+        </div>
+
+        <nav class="footer-col" aria-labelledby="footer-nav-title">
+          <h2 class="footer-col__title" id="footer-nav-title">快速导航</h2>
+          <ul class="footer-links">
+            <li><a href="../index.html">首页</a></li>
+            <li><a href="../status/">服务状态</a></li>
+            <li><a href="../viewer/">投影预览</a></li>
+            <li><a href="./">用户中心</a></li>
+          </ul>
+        </nav>
+
+        <nav class="footer-col" aria-labelledby="footer-friends-title">
+          <h2 class="footer-col__title" id="footer-friends-title">相关站点</h2>
+          <ul class="footer-links">
+            <li>
+              <a href="https://skin.tlstudio.top/" target="_blank" rel="noopener noreferrer">
+                皮肤站<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="../status/" target="_blank" rel="noopener noreferrer">
+                状态中心<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="#join" target="_blank" rel="noopener noreferrer">
+                QQ 群（主群）<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/OCE-MTXF" target="_blank" rel="noopener noreferrer">
+                GitHub<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+      </div>
+
+      <div class="footer-bottom">
+        <p class="footer-copy">© <span data-role="footer-year">2026</span> 星河 NEWWORK · 保留所有权利</p>
+        <ul class="footer-legal" aria-label="法律信息">
+          <li><a href="#top">回到顶部</a></li>
+        </ul>
+        <p class="footer-compliance">
+          <span data-icon="shield" data-icon-size="14" aria-hidden="true"></span>
+          <span><span data-compliance>本站尚未填写备案信息。</span></span>
+        </p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 唯一入口：主题 / 闸机 / 渲染全部由 user-app.js 负责 -->
+  <script type="module" src="../js/user/user-app.js"></script>
+</body>
+</html>

@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, follow" />
+  <title>页面走丢了 · 星河 NEWWORK</title>
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/img/favicon-16.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/img/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/assets/css/tokens.css" />
+  <link rel="stylesheet" href="/assets/css/base.css" />
+  <link rel="stylesheet" href="/assets/css/components.css" />
+  <script>
+    // 防主题闪烁：与其它页面同一份存储契约（xinghe:theme 里是 {v,e} 包装体）
+    (function () {
+      try {
+        var raw = localStorage.getItem('xinghe:theme');
+        var pref = raw ? JSON.parse(raw) : null;
+        var v = pref && typeof pref === 'object' && 'v' in pref ? pref.v : pref;
+        if (v === 'system' || !v) {
+          v = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', v === 'dark' ? 'dark' : 'light');
+      } catch (e) { /* 隐私模式下忽略 */ }
+    })();
+  </script>
+  <style>
+    /* 404 页样式就近写：它必须能在只加载 tokens/base/components 的情况下独立成型，
+       不能依赖 site.css（那样 404 也得拖进整套官网样式）。 */
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: var(--sp-6);
+      background: var(--bg-subtle);
+      background-image: var(--grad-hero);
+    }
+    .notfound {
+      width: 100%;
+      max-width: 560px;
+      text-align: center;
+    }
+    .notfound__code {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: clamp(72px, 18vw, 128px);
+      font-weight: var(--fw-black);
+      line-height: 1;
+      letter-spacing: -0.04em;
+      background: var(--grad-brand);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .notfound__title {
+      margin: var(--sp-4) 0 var(--sp-2);
+      font-size: var(--fs-2xl);
+      font-weight: var(--fw-bold);
+      color: var(--text-strong);
+    }
+    .notfound__desc {
+      margin: 0 0 var(--sp-6);
+      color: var(--text-muted);
+      line-height: var(--lh-base);
+    }
+    .notfound__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--sp-3);
+      justify-content: center;
+    }
+    .notfound__links {
+      margin-top: var(--sp-8);
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--sp-4);
+      justify-content: center;
+      font-size: var(--fs-sm);
+    }
+    .notfound__links a { color: var(--text-muted); text-decoration: none; }
+    .notfound__links a:hover { color: var(--text-brand); text-decoration: underline; }
+    .notfound__demo {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: var(--z-demo);
+      padding: 2px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-card);
+      font-size: var(--fs-2xs);
+      letter-spacing: 0.08em;
+      color: var(--text-subtle);
+      user-select: none;
+      pointer-events: none;
+    }
+    .notfound__legal {
+      margin-top: var(--sp-8);
+      font-size: var(--fs-xs);
+      color: var(--text-subtle);
+      line-height: var(--lh-base);
+    }
+    .notfound__path {
+      margin: 0 0 var(--sp-5);
+      font-size: var(--fs-sm);
+      color: var(--text-subtle);
+      word-break: break-all;
+    }
+    .notfound__path code,
+    .notfound__reasons code {
+      font-family: var(--font-mono);
+      font-size: 0.95em;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--bg-sunken, var(--bg-subtle));
+      color: var(--text-default, inherit);
+    }
+    /* 常见原因：解释「为什么会 404」，比单纯给入口更有用 */
+    .notfound__reasons {
+      margin: var(--sp-6) 0 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: var(--sp-2);
+      font-size: var(--fs-sm);
+      color: var(--text-subtle);
+      text-align: left;
+    }
+    .notfound__reasons li {
+      position: relative;
+      padding-left: var(--sp-5);
+    }
+    .notfound__reasons li::before {
+      content: '·';
+      position: absolute;
+      left: var(--sp-2);
+      font-weight: var(--fw-bold);
+      color: var(--brand-primary, var(--text-subtle));
+    }
+  </style>
+</head>
+<body>
+  <main class="notfound" role="main">
+    <p class="notfound__code" aria-hidden="true">404</p>
+    <h1 class="notfound__title">这个区块还没被生成</h1>
+    <p class="notfound__desc">
+      你访问的页面不存在，或者已经被搬到别的地方去了。<br />
+      如果你是从旧书签点进来的，试试下面的入口。
+    </p>
+
+    <p class="notfound__path" hidden>
+      请求地址：<code data-role="requested-path"></code>
+    </p>
+
+    <div class="notfound__actions">
+      <a class="btn btn-primary" href="/">返回首页</a>
+      <a class="btn btn-outline" href="/status/">查看服务器状态</a>
+    </div>
+
+    <nav class="notfound__links" aria-label="常用入口">
+      <a href="/services/">服务明细</a>
+      <a href="/viewer/">投影预览</a>
+      <a href="/user/">用户中心</a>
+      <a href="/#join">加入我们</a>
+      <a href="https://skin.tlstudio.top/" rel="noopener">皮肤站</a>
+    </nav>
+
+    <ul class="notfound__reasons">
+      <li>链接或收藏夹里的地址已经过期</li>
+      <li>地址拼写有误（注意 <code>/status/</code> 这类页面末尾要带斜杠）</li>
+      <li>这个页面只在特定活动期间开放</li>
+    </ul>
+
+    <p class="notfound__legal">
+      <span data-compliance>本站尚未填写备案信息。</span><br />
+      此网站不是官方 Minecraft 网站，不与 Mojang Studios 或 Microsoft 关联。
+    </p>
+  </main>
+
+  <script>
+    // 把用户实际请求的路径显示出来（只写 textContent，不拼进 HTML）。
+    // 这样拼错地址的人能一眼看出问题，而不是以为整站挂了。
+    (function () {
+      try {
+        var path = location.pathname + location.search;
+        var holder = document.querySelector('[data-role="requested-path"]');
+        var box = document.querySelector('.notfound__path');
+        if (holder && box && path && path !== '/') {
+          holder.textContent = path.slice(0, 120);
+          box.hidden = false;
+        }
+      } catch (e) { /* 隐私模式下忽略 */ }
+    })();
+  </script>
+
+</body>
+</html>

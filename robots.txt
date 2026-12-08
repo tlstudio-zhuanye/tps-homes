@@ -1,0 +1,19 @@
+# 星河 NEWWORK robots.txt
+# 官网与状态页允许收录；后台、用户中心与 API 禁止。
+
+User-agent: *
+Allow: /
+Allow: /status/
+Allow: /services/
+Allow: /viewer/
+
+Disallow: /admin/
+Disallow: /user/
+Disallow: /api/
+Disallow: /*?debug=
+
+# 静态资源不必抓
+User-agent: *
+Disallow: /assets/vendor/
+
+Sitemap: https://www.tps.homes/sitemap.xml

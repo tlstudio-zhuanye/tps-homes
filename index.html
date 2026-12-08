@@ -1,1290 +1,692 @@
 <!DOCTYPE html>
-<html lang="zh-CN" class="no-js">
+<html lang="zh-CN" data-theme="light">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>星河 NEWWORK — TLSTUDIO 我的世界服务器 · 火热开荒中</title>
-<meta name="description" content="TLSTUDIO 旗下星河 NEWWORK 我的世界服务器：原版生存、友好生电、无规则/空岛/枪战/航天玩法、长期开服永不换档、无正版验证也能畅玩。进服地址 mc.tlstudio.top / mc.tps.homes，皮肤站 skin.tlstudio.top（副站 skin.tps.homes），官方群 1130934610。">
-<meta name="keywords" content="星河NEWWORK,我的世界服务器,MC服务器,tlstudio,TLSTUDIO,我的世界皮肤站,mc.tlstudio.top,mc.tps.homes,skin.tlstudio.top,skin.tps.homes">
-<meta name="theme-color" content="#ffffff">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="星河 NEWWORK · TLSTUDIO">
-<meta property="og:title" content="星河 NEWWORK — 我的世界服务器 · 火热开荒中">
-<meta property="og:description" content="原版生存 · 友好生电 · 无规则/空岛/枪战航天。永不换档，无正版验证也能进。进服地址 mc.tlstudio.top">
-<meta property="og:url" content="https://tps.homes/">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://tps.homes/">
-<link rel="icon" type="image/svg+xml" href="logo-xingyun-mark.svg">
-<script>document.documentElement.className = "js";</script>
-<style>
-/* ============================================================
-   星河 NEWWORK — 与 D:\工作区\index.html 同一套语言
-   1. 纯白纸面，1–3% 微明度分层，玻璃 + 拟态
-   2. 不出现纯黑 #000；深色文字降权（标题 420 / 栏目标题 440）
-   3. 流式文字 blur(6px) → 0，120ms，字间 30ms
-   4. 折叠用 Grid 0fr → 1fr；图标下移 .125em
-   5. 数字锁 tabular-nums；卡面 hover 高光扫过 + 指针聚光
-   ============================================================ */
-
-:root{
-  --l0:#ffffff;
-  --l1:#fcfcfc;
-  --l2:#f9f9f9;
-  --l3:#f6f6f6;
-  --l4:#f2f2f2;
-
-  --ink:#171717;
-  --ink-2:#555555;
-  --ink-3:#8a8a8a;
-  --ink-4:#b5b5b5;
-
-  --line:rgba(23,23,23,.075);
-  --line-2:rgba(23,23,23,.14);
-
-  --glass:linear-gradient(152deg,rgba(255,255,255,.92),rgba(255,255,255,.6));
-  --glass-brd:rgba(255,255,255,.72);
-  --glass-hi:inset 0 1px 0 rgba(255,255,255,.96), inset 0 -1px 0 rgba(255,255,255,.34);
-  --glass-sh:0 1px 2px rgba(23,23,23,.05), 0 16px 38px rgba(23,23,23,.07);
-  --neu-sm:5px 5px 14px rgba(23,23,23,.055), -5px -5px 14px rgba(255,255,255,1);
-  --neu:8px 8px 24px rgba(23,23,23,.07), -8px -8px 24px rgba(255,255,255,1);
-  --neu-in:inset 4px 4px 10px rgba(23,23,23,.06), inset -4px -4px 10px rgba(255,255,255,.95);
-
-  --r-s:12px;
-  --r-m:18px;
-  --r-l:24px;
-
-  --pad:clamp(18px,4vw,40px);
-  --max:1120px;
-
-  --ease:cubic-bezier(.22,1,.36,1);
-  --ease-spring:cubic-bezier(.16,1,.3,1);
-
-  --w-display:420;
-  --w-head:440;
-  --w-label:460;
-  --w-body:400;
-
-  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono","Courier New",monospace;
-
-  color-scheme:light;
-}
-
-*,*::before,*::after{box-sizing:border-box}
-
-html{
-  -webkit-text-size-adjust:100%;
-  scroll-behavior:smooth;
-  scroll-padding-top:104px;
-  -webkit-tap-highlight-color:transparent;
-}
-
-body{
-  margin:0;
-  background:#fff;
-  color:var(--ink);
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
-  font-size:16px;
-  line-height:1.75;
-  letter-spacing:.004em;
-  font-weight:var(--w-body);
-  -webkit-font-smoothing:antialiased;
-  -moz-osx-font-smoothing:grayscale;
-  text-wrap:pretty;
-  overflow-x:hidden;
-}
-
-p,li,dd,blockquote,figcaption{text-wrap:pretty}
-h1,h2,h3{text-wrap:balance}
-
-img,svg{display:block;max-width:100%}
-[hidden]{display:none !important}
-a{color:inherit;text-decoration:none}
-button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0}
-ul,ol{padding:0;list-style:none}
-
-::selection{background:rgba(23,23,23,.14);color:var(--ink)}
-:focus-visible{outline:none;box-shadow:0 0 0 2px #fff, 0 0 0 5px rgba(23,23,23,.16);border-radius:10px}
-
-.shell{width:100%;max-width:var(--max);margin-inline:auto;padding-inline:var(--pad)}
-.tnum{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
-
-.ico{
-  display:inline-block;width:1em;height:1em;flex:none;
-  transform:translateY(.125em);
-  stroke:currentColor;fill:none;
-  stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;
-}
-
-.skip{position:absolute;left:-9999px;top:0;z-index:200;background:var(--l1);padding:10px 16px;border-radius:0 0 10px 0;font-size:13px}
-.skip:focus{left:0}
-
-/* ---------------------------------------------------------- 顶栏 */
-.site-head{
-  position:fixed;inset:0 0 auto;z-index:75;
-  padding-top:12px;
-  transition:padding .5s var(--ease),transform .7s var(--ease),opacity .45s var(--ease);
-}
-.site-head.is-scrolled{padding-top:8px}
-.site-head.is-hidden{transform:translateY(-140%);opacity:0}
-
-.head-inner{
-  position:relative;overflow:hidden;
-  height:58px;
-  width:calc(100% - 2 * var(--pad));
-  max-width:calc(var(--max) - 2 * var(--pad));
-  margin-inline:auto;
-  display:flex;align-items:center;gap:clamp(14px,3vw,32px);
-  padding:0 12px 0 20px;
-  background:linear-gradient(145deg,rgba(255,255,255,.92),rgba(255,255,255,.66));
-  border:1px solid var(--glass-brd);
-  border-radius:999px;
-  box-shadow:var(--glass-sh),var(--glass-hi);
-  -webkit-backdrop-filter:blur(22px) saturate(180%);
-  backdrop-filter:blur(22px) saturate(180%);
-  transition:height .5s var(--ease),box-shadow .5s var(--ease);
-}
-.site-head.is-scrolled .head-inner{height:52px;box-shadow:0 1px 2px rgba(23,23,23,.05),0 24px 54px rgba(23,23,23,.11),var(--glass-hi)}
-.head-inner::after{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(105deg,transparent 34%,rgba(255,255,255,.55) 48%,transparent 62%);
-  transform:translateX(-130%);
-  animation:head-sheen 12s var(--ease) infinite;
-}
-@keyframes head-sheen{0%,84%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
-
-.brand{
-  display:inline-flex;align-items:center;gap:9px;
-  margin-right:auto;min-width:0;
-  font-size:13px;font-weight:520;letter-spacing:.14em;
-}
-.brand__mark{
-  width:26px;height:26px;flex:none;border-radius:8px;
-  display:grid;place-items:center;
-  background:#eef8fd;color:#0394CB;
-  box-shadow:inset 0 0 0 1px rgba(3,148,203,.10),0 4px 12px rgba(3,148,203,.16);
-}
-.brand__mark img{width:21px;height:auto;display:block}
-/* favicon/图标不需要描边 */
-.brand__mark svg{width:14px;height:14px;transform:none;stroke:none;fill:currentColor}
-.brand__word{white-space:nowrap}
-.brand__sub{color:var(--ink-4);font-weight:400;letter-spacing:.2em;margin-left:2px;white-space:nowrap}
-
-.nav{display:flex;align-items:center;gap:clamp(14px,2vw,26px)}
-.nav a{
-  font-size:13px;color:var(--ink-2);padding:6px 0;position:relative;
-  transition:color .4s var(--ease);
-}
-.nav a::after{
-  content:"";position:absolute;left:0;right:0;bottom:2px;height:1px;
-  background:var(--ink);transform:scaleX(0);transform-origin:left;
-  transition:transform .5s var(--ease);
-}
-.nav a:hover{color:var(--ink)}
-.nav a:hover::after{transform:scaleX(1)}
-
-.pill{
-  display:inline-flex;align-items:center;gap:8px;
-  font-size:12.5px;color:var(--ink);
-  background:rgba(255,255,255,.5);
-  border:1px solid rgba(23,23,23,.06);
-  padding:8px 14px;border-radius:999px;
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);
-  transition:background .4s var(--ease),box-shadow .4s var(--ease),transform .5s var(--ease);
-  white-space:nowrap;
-}
-.pill:hover{background:rgba(255,255,255,.9);box-shadow:inset 0 0 0 1px rgba(23,23,23,.1),var(--neu-sm);transform:translateY(-1px)}
-.pill .ico{width:.85em;height:.85em}
-
-.menu-btn{
-  display:none;position:relative;
-  width:40px;height:40px;border-radius:999px;
-  place-items:center;
-  background:var(--glass);border:1px solid var(--glass-brd);
-  box-shadow:var(--neu-sm),var(--glass-hi);
-  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
-}
-.menu-btn span{position:absolute;width:16px;height:1.5px;border-radius:2px;background:var(--ink);transition:transform .5s var(--ease)}
-.menu-btn span:nth-child(1){transform:translateY(-4px)}
-.menu-btn span:nth-child(2){transform:translateY(4px)}
-.menu-btn.is-open span:nth-child(1){transform:rotate(45deg)}
-.menu-btn.is-open span:nth-child(2){transform:rotate(-45deg)}
-
-.menu-panel{
-  position:fixed;inset:0;z-index:70;
-  display:flex;flex-direction:column;justify-content:center;
-  padding:0 9vw;
-  background:linear-gradient(170deg,rgba(255,255,255,.86),rgba(252,252,252,.76));
-  -webkit-backdrop-filter:blur(30px) saturate(180%);
-  backdrop-filter:blur(30px) saturate(180%);
-  opacity:0;visibility:hidden;
-  transition:opacity .5s var(--ease),visibility .5s var(--ease);
-}
-.menu-panel.is-open{opacity:1;visibility:visible}
-.menu-panel nav{display:flex;flex-direction:column;gap:2px}
-.menu-panel a{
-  display:flex;align-items:baseline;justify-content:space-between;
-  font-size:clamp(1.9rem,8vw,2.6rem);
-  font-weight:var(--w-display);letter-spacing:-.035em;line-height:1.25;
-  padding:12px 0;border-bottom:1px solid var(--line);
-  transform:translateY(18px);opacity:0;
-  transition:transform .7s var(--ease),opacity .7s var(--ease);
-}
-.menu-panel a small{font-size:11px;font-weight:400;letter-spacing:.08em;color:var(--ink-4)}
-.menu-panel.is-open a{transform:none;opacity:1;transition-delay:calc(var(--i) * 55ms)}
-.menu-panel .menu-foot{margin-top:26px;font-size:12px;color:var(--ink-3);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-
-/* 地址复制条 */
-.addr-bar{
-  margin-top:10px;
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
-}
-.addr{
-  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
-  padding:12px 14px;
-  border-radius:16px;
-  background:linear-gradient(145deg,#ffffff,#fafafa);
-  border:1px solid var(--glass-brd);
-  box-shadow:7px 7px 18px rgba(23,23,23,.075), -7px -7px 18px #ffffff, inset 0 1px 0 #ffffff;
-}
-.addr__k{font-size:11px;color:var(--ink-3);letter-spacing:.06em}
-.addr__v{font-family:var(--mono);font-size:15px;color:var(--ink)}
-.addr__btn{margin-left:auto;font-size:12px;color:var(--ink-2);border-bottom:1px solid var(--line-2);padding:1px 0;display:none}
-.addr__btn:hover{color:var(--ink);border-color:var(--ink)}
-.addr__btn .ico{width:.9em;height:.9em}
-.addr-note{margin-top:10px;font-size:12px;color:var(--ink-3)}
-@media (max-width:720px){
-  .addr-bar{grid-template-columns:1fr}
-  .addr-note{margin-top:8px}
-}
-
-.addr-btn{position:relative;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-2);background:#fff;border:1px solid var(--line);padding:5px 10px;border-radius:999px;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(23,23,23,.05);transition:background .4s var(--ease),color .4s var(--ease),border-color .4s var(--ease),transform .5s var(--ease);white-space:nowrap}
-.addr-btn:hover{background:var(--l1);color:var(--ink);border-color:var(--line-2);transform:translateY(-1px)}
-.addr-btn .ico{width:.9em;height:.9em}
-.addr-btn .check{display:none}
-.addr-btn.is-copied .copy{display:none}
-.addr-btn.is-copied .check{display:inline-block;color:var(--ink)}
-.addr-note{grid-column:1/-1;font-size:12px;color:var(--ink-3);line-height:1.7;margin:2px 0 0}
-
-/* ---------------------------------------------------------- Hero */
-.hero{padding:clamp(104px,12.5vw,156px) 0 clamp(24px,3.2vw,40px)}
-.eyebrow{
-  display:inline-flex;align-items:center;gap:8px;
-  padding:6px 12px;border-radius:999px;
-  background:var(--glass);border:1px solid var(--glass-brd);
-  box-shadow:var(--neu-sm),var(--glass-hi);
-  -webkit-backdrop-filter:blur(10px) saturate(160%);
-  backdrop-filter:blur(10px) saturate(160%);
-  font-size:11.5px;letter-spacing:.06em;color:var(--ink-2);
-  margin-bottom:clamp(16px,2.2vw,24px);
-}
-.eyebrow::before{
-  content:"";width:5px;height:5px;border-radius:50%;
-  background:var(--ink-3);box-shadow:0 0 0 3px rgba(23,23,23,.05);
-  animation:dot-breathe 3.4s ease-in-out infinite;
-}
-@keyframes dot-breathe{50%{opacity:.3;transform:scale(.75)}}
-
-.hero-title{
-  font-size:clamp(2.5rem,6vw,5rem);
-  line-height:1.02;
-  letter-spacing:-.04em;
-  font-weight:var(--w-display);
-  margin-bottom:clamp(22px,2.8vw,34px);
-}
-.hero-title .line{display:block;overflow:hidden;padding-bottom:.06em}
-.hero-title .line > span{display:block;transform:translateY(114%);opacity:0;animation:line-up 1.05s var(--ease) forwards}
-.hero-title .line:nth-child(2) > span{animation-delay:.12s}
-.hero-title em{font-style:normal;color:var(--ink-3)}
-
-@keyframes line-up{to{transform:none;opacity:1}}
-
-.hero-grid{
-  display:grid;
-  grid-template-columns:minmax(0,7fr) minmax(0,4fr);
-  gap:clamp(20px,3.4vw,48px);
-  align-items:end;
-}
-.hero-copy{font-size:clamp(15px,1.15vw,17px);line-height:1.85;color:var(--ink-2);max-width:58ch;min-height:1.85em}
-.hero-side{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
-
-.text-link{
-  display:inline-flex;align-items:center;gap:8px;
-  font-size:13.5px;color:var(--ink);
-  padding-bottom:4px;border-bottom:1px solid var(--line-2);
-  transition:border-color .45s var(--ease);
-}
-.text-link:hover{border-color:var(--ink)}
-.text-link .ico{width:.9em;height:.9em}
-
-.hero-meta{
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:10px;
-  margin-top:clamp(28px,3.8vw,48px);
-}
-.hero-meta div{
-  display:flex;flex-direction:column;gap:2px;
-  background:linear-gradient(145deg,#ffffff,#fafafa);
-  border:1px solid var(--glass-brd);
-  border-radius:16px;
-  padding:12px 14px;
-  box-shadow:7px 7px 18px rgba(23,23,23,.075), -7px -7px 18px #ffffff, inset 0 1px 0 #ffffff;
-  transition:transform .6s var(--ease),box-shadow .6s var(--ease);
-}
-.hero-meta div:hover{transform:translateY(-2px);box-shadow:var(--neu),var(--glass-hi)}
-.hero-meta dt{font-size:11px;color:var(--ink-3)}
-.hero-meta dd{margin:0;font-size:clamp(1.25rem,1.9vw,1.6rem);font-weight:var(--w-head);letter-spacing:-.02em;line-height:1.2}
-
-.hero-copy{animation:fade-up .9s .5s var(--ease) both}
-.hero-side{animation:fade-up .9s .62s var(--ease) both}
-.hero-meta{animation:fade-up .9s .74s var(--ease) both}
-@keyframes fade-up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-
-/* 流式文字 */
-.js [data-stream] .nw{display:inline-block;vertical-align:baseline}
-.js [data-stream] .ch{
-  display:inline-block;white-space:pre;opacity:0;filter:blur(6px);
-  animation:ch-in 120ms var(--ease-spring) forwards;
-  animation-delay:calc(var(--i) * 30ms);
-  will-change:opacity,filter;
-}
-@keyframes ch-in{to{opacity:1;filter:blur(0)}}
-
-/* ---------------------------------------------------------- Section */
-.section{padding:clamp(38px,5.2vw,72px) 0;border-top:1px solid var(--line)}
-.sec-head{
-  display:grid;
-  grid-template-columns:48px minmax(0,.9fr) minmax(0,1.1fr);
-  gap:clamp(14px,2.6vw,28px);
-  align-items:baseline;
-  margin-bottom:clamp(20px,2.8vw,32px);
-}
-.sec-no{font-size:11.5px;color:var(--ink-4);letter-spacing:.08em}
-.sec-title{font-size:clamp(1.22rem,1.9vw,1.5rem);font-weight:var(--w-head);letter-spacing:-.02em;line-height:1.3}
-.sec-note{font-size:13.5px;color:var(--ink-3);max-width:42ch}
-
-/* ---------------------------------------------------------- 特色卡 */
-.features{
-  display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:10px;
-}
-.card{
-  position:relative;overflow:hidden;
-  padding:clamp(16px,2.2vw,22px);
-  border-radius:16px;
-  background:var(--glass);
-  border:1px solid var(--glass-brd);
-  box-shadow:var(--neu-sm),var(--glass-hi);
-  -webkit-backdrop-filter:blur(14px) saturate(160%);
-  backdrop-filter:blur(14px) saturate(160%);
-  transition:transform .6s var(--ease),box-shadow .6s var(--ease),border-color .4s var(--ease);
-}
-.card:hover{transform:translateY(-3px);box-shadow:var(--neu),var(--glass-hi);border-color:rgba(255,255,255,.95)}
-.card::after{
-  content:"";position:absolute;inset:-30%;
-  background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.85) 50%,transparent 60%);
-  transform:translateX(-80%) skewX(-10deg);
-  opacity:0;pointer-events:none;
-  transition:transform 1.05s var(--ease),opacity .4s var(--ease);
-}
-.card:hover::after{transform:translateX(80%) skewX(-10deg);opacity:1}
-.card > *{position:relative;z-index:1}
-
-.card-no{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:var(--ink-4);letter-spacing:.08em}
-.card-ico{
-  width:30px;height:30px;border-radius:9px;
-  display:grid;place-items:center;
-  background:#fff;border:1px solid var(--line);
-  box-shadow:inset 0 1px 0 #fff,0 2px 6px rgba(23,23,23,.05);
-  color:var(--ink-2);
-}
-.card-ico .ico{width:15px;height:15px;transform:none}
-.card h3{margin-top:14px;font-size:16px;font-weight:var(--w-head);letter-spacing:-.01em;line-height:1.35}
-.card p{margin-top:5px;font-size:13px;line-height:1.7;color:var(--ink-3)}
-.card-tag{
-  display:inline-block;margin-top:12px;
-  font-size:10.5px;letter-spacing:.06em;color:var(--ink-2);
-  background:rgba(23,23,23,.045);
-  border-radius:999px;padding:3px 9px;
-}
-@media (hover:hover) and (pointer:fine){
-  .spot::before{
-    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
-    background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.9),rgba(255,255,255,0) 72%);
-    opacity:0;transition:opacity .5s var(--ease);
-  }
-  .spot:hover::before{opacity:1}
-}
-
-/* ---------------------------------------------------------- 玩法：折叠行 */
-.rows{
-  background:var(--glass);
-  border:1px solid var(--glass-brd);
-  border-radius:22px;
-  padding:2px 22px;
-  box-shadow:var(--glass-sh),var(--glass-hi);
-  -webkit-backdrop-filter:blur(16px) saturate(170%);
-  backdrop-filter:blur(16px) saturate(170%);
-}
-.row{border-bottom:1px solid var(--line)}
-.rows .row:last-child{border-bottom:0}
-.row-head{
-  width:100%;display:grid;
-  grid-template-columns:48px minmax(0,1fr) minmax(0,1.3fr) 28px;
-  gap:clamp(14px,2.6vw,28px);align-items:center;
-  padding:16px 0;text-align:left;cursor:pointer;
-}
-.row-no{font-size:11.5px;color:var(--ink-4);letter-spacing:.08em;transition:color .4s var(--ease)}
-.row-title{font-size:clamp(1.02rem,1.65vw,1.28rem);font-weight:var(--w-head);letter-spacing:-.02em;line-height:1.35;transition:color .4s var(--ease)}
-.row-desc{font-size:13.5px;color:var(--ink-3);line-height:1.65}
-.row-icon{
-  width:28px;height:28px;border-radius:50%;
-  display:grid;place-items:center;justify-self:end;
-  background:var(--l1);color:var(--ink-2);
-  transition:transform .6s var(--ease),background .4s var(--ease),color .4s var(--ease),box-shadow .4s var(--ease);
-}
-.row-icon .ico{width:13px;height:13px;transform:none}
-.row-head:hover .row-icon{box-shadow:var(--neu-sm);background:var(--l2)}
-.row.is-open .row-icon{transform:rotate(45deg) scale(.92);background:var(--l2);color:var(--ink)}
-.row.is-open .row-no{color:var(--ink-2)}
-
-.row-body{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .6s var(--ease),opacity .45s var(--ease)}
-.row.is-open .row-body{grid-template-rows:1fr;opacity:1}
-.row-body-in{overflow:hidden;min-height:0}
-.row-pad{padding:0 0 20px calc(48px + clamp(14px,2.6vw,28px));max-width:64ch}
-.row-pad p{font-size:14px;line-height:1.8;color:var(--ink-2)}
-.row-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.row-tags span{font-size:11.5px;color:var(--ink-2);background:rgba(23,23,23,.04);border-radius:999px;padding:3px 9px}
-
-/* ---------------------------------------------------------- 深色面板（服务器） */
-.panel{
-  position:relative;overflow:hidden;
-  border-radius:var(--r-l);
-  padding:clamp(22px,3.2vw,38px);
-  background:linear-gradient(160deg,#ffffff 0%,#f7f7f6 100%);
-  border:1px solid rgba(23,23,23,.10);
-  box-shadow:0 30px 70px rgba(23,23,23,.12), inset 0 1px 0 #fff;
-}
-.panel::after{
-  content:"";position:absolute;right:-34px;top:-34px;width:260px;height:260px;pointer-events:none;opacity:.55;
-  background-image:
-    linear-gradient(45deg,rgba(23,23,23,.055) 25%,transparent 25%,transparent 75%,rgba(23,23,23,.055) 75%),
-    linear-gradient(45deg,rgba(23,23,23,.055) 25%,transparent 25%,transparent 75%,rgba(23,23,23,.055) 75%);
-  background-size:32px 32px;
-  background-position:0 0,16px 16px;
-}
-.panel__top{
-  display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
-  font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--ink-3);
-}
-.live{display:inline-flex;align-items:center;gap:8px;color:var(--ink)}
-.live i{width:8px;height:8px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 4px rgba(23,23,23,.10);animation:server-pulse 2.4s var(--ease) infinite}
-.live b{font-weight:500}
-.live span{color:var(--ink-3);font-variant-numeric:tabular-nums}
-@keyframes server-pulse{50%{opacity:.35;transform:scale(.8)}}
-
-.server-address{
-  margin:clamp(18px,3vw,30px) 0 clamp(10px,2vw,16px);
-  font-family:var(--mono);
-  font-size:clamp(2.1rem,6vw,4.8rem);
-  line-height:.98;letter-spacing:-.03em;color:var(--ink);
-}
-.server-address--alt{margin:0 0 clamp(16px,2.4vw,22px);font-size:clamp(1.15rem,2.4vw,1.8rem);color:var(--ink-2)}
-.server-address small{display:block;font-family:inherit;font-size:clamp(11px,1.1vw,12px);letter-spacing:.12em;color:var(--ink-3);margin-bottom:8px}
-
-.panel__bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:22px;flex-wrap:wrap}
-.panel__left{max-width:52ch}
-.motto{margin:14px 0 0;font-size:13.5px;line-height:1.75;color:var(--ink-3)}
-.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-
-.btn-dark{
-  display:inline-flex;align-items:center;gap:8px;
-  background:#171717;color:#fff;border-radius:999px;
-  padding:10px 18px;font-size:13px;font-weight:500;
-  box-shadow:0 10px 22px rgba(23,23,23,.18);
-  transition:transform .5s var(--ease),box-shadow .5s var(--ease);
-}
-.btn-dark:hover{transform:translateY(-1px);box-shadow:0 14px 30px rgba(23,23,23,.26)}
-.btn-dark:active{transform:translateY(0);box-shadow:0 4px 12px rgba(23,23,23,.2)}
-.btn-dark .check{display:none;width:.95em;height:.95em}
-.btn-dark.is-copied .copy{display:none}
-.btn-dark.is-copied .check{display:inline-block;animation:check-pop .4s var(--ease)}
-@keyframes check-pop{from{opacity:0;transform:translateY(.125em) scale(.7)}to{opacity:1;transform:translateY(.125em) scale(1)}}
-
-.ghost{
-  display:inline-flex;align-items:center;gap:7px;
-  font-size:13px;color:var(--ink);
-  padding:9px 15px;border-radius:999px;
-  background:var(--glass);border:1px solid var(--glass-brd);
-  box-shadow:var(--neu-sm),var(--glass-hi);
-  transition:transform .5s var(--ease),box-shadow .5s var(--ease);
-}
-.ghost:hover{transform:translateY(-1px);box-shadow:var(--neu),var(--glass-hi)}
-.ghost:active{transform:none;box-shadow:var(--neu-in)}
-
-.panel__stats{
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:12px;margin:clamp(20px,3vw,28px) 0 0;padding-top:16px;
-  border-top:1px solid var(--line);
-}
-.panel__stats div{display:flex;flex-direction:column;gap:2px}
-.panel__stats dt{font-size:11px;color:var(--ink-3)}
-.panel__stats dd{margin:0;font-size:clamp(1.1rem,1.7vw,1.35rem);font-weight:var(--w-head);letter-spacing:-.02em;line-height:1.25}
-
-/* ---------------------------------------------------------- 入服三步 */
-.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;counter-reset:s}
-.step{
-  position:relative;overflow:hidden;
-  padding:clamp(16px,2.2vw,22px);
-  border-radius:16px;
-  background:var(--glass);
-  border:1px solid var(--glass-brd);
-  box-shadow:var(--neu-sm),var(--glass-hi);
-  -webkit-backdrop-filter:blur(14px) saturate(160%);
-  backdrop-filter:blur(14px) saturate(160%);
-  transition:transform .6s var(--ease),box-shadow .6s var(--ease);
-}
-.step:hover{transform:translateY(-3px);box-shadow:var(--neu),var(--glass-hi)}
-.step__no{font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--ink-4)}
-.step b{display:block;margin-top:10px;font-size:15px;font-weight:var(--w-head);letter-spacing:-.01em}
-.step p{margin-top:5px;font-size:13px;line-height:1.7;color:var(--ink-3)}
-
-/* 群号大卡 */
-.group{
-  position:relative;overflow:hidden;
-  margin-top:10px;
-  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;
-  padding:clamp(20px,3vw,32px);
-  border-radius:20px;
-  background:linear-gradient(152deg,#ffffff,#f7f7f6);
-  border:1px solid rgba(23,23,23,.10);
-  box-shadow:0 18px 44px rgba(23,23,23,.10), inset 0 1px 0 #fff;
-}
-.group__label{font-size:11.5px;letter-spacing:.08em;color:var(--ink-3)}
-.group__num{
-  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
-  margin-top:6px;
-  font-family:var(--mono);
-  font-size:clamp(1.6rem,4.4vw,2.8rem);
-  letter-spacing:-.02em;line-height:1.1;color:var(--ink);
-}
-.group__num a{border-bottom:1px solid transparent;transition:border-color .4s var(--ease)}
-.group__num a:hover{border-color:var(--ink-4)}
-.group__hint{margin-top:8px;font-size:12.5px;color:var(--ink-3)}
-.group__side{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
-.group__side .note{font-size:12px;color:var(--ink-4);letter-spacing:.02em}
-.group__side a.note{border-bottom:1px solid var(--line-2);padding-bottom:1px;transition:color .4s var(--ease),border-color .4s var(--ease)}
-.group__side a.note:hover{color:var(--ink-2);border-color:var(--ink-4)}
-
-/* ---------------------------------------------------------- 原则 */
-.principles{display:grid;gap:clamp(26px,3.8vw,44px)}
-.statement{
-  font-size:clamp(1.45rem,2.9vw,2.35rem);
-  line-height:1.3;letter-spacing:-.03em;font-weight:var(--w-display);
-  max-width:22ch;
-}
-.statement small{
-  display:block;margin-top:10px;
-  font-size:13px;line-height:1.7;letter-spacing:0;color:var(--ink-3);
-  max-width:36ch;font-weight:var(--w-body);
-}
-.statement .w{color:rgba(23,23,23,.16);transition:color .55s var(--ease)}
-.statement.is-lit .w{color:var(--ink)}
-.statement:nth-child(2){margin-left:auto;text-align:right}
-.statement:nth-child(2) small{margin-left:auto}
-.statement:nth-child(3){margin-left:clamp(0px,8vw,120px)}
-
-/* ---------------------------------------------------------- FAQ */
-.faq{border-top:1px solid var(--line);max-width:none}
-.faq details{border-bottom:1px solid var(--line)}
-.faq summary{
-  display:flex;align-items:center;justify-content:space-between;gap:16px;
-  padding:15px 0;font-size:14.5px;font-weight:var(--w-head);letter-spacing:-.01em;
-  cursor:pointer;list-style:none;
-}
-.faq summary::-webkit-details-marker{display:none}
-.faq summary .ico{width:12px;height:12px;color:var(--ink-3);transform:translateY(.125em);transition:transform .5s var(--ease),color .4s}
-.faq details[open] summary .ico{transform:rotate(45deg) translateY(0);color:var(--ink)}
-.faq p{padding:0 0 18px;font-size:13.5px;line-height:1.8;color:var(--ink-2);max-width:66ch}
-
-/* ---------------------------------------------------------- 页脚 */
-.site-foot{border-top:1px solid var(--line);padding:26px 0 38px;font-size:12px;color:var(--ink-3)}
-.foot-inner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
-.foot-links{display:flex;gap:18px;flex-wrap:wrap}
-.foot-links a{border-bottom:1px solid transparent;transition:border-color .4s var(--ease),color .4s var(--ease)}
-.foot-links a:hover{color:var(--ink);border-color:var(--line-2)}
-
-/* ---------------------------------------------------------- 显隐 / 揭示 */
-.js .reveal{opacity:0;transform:translateY(22px);filter:blur(8px);transition:opacity .9s var(--ease),transform .9s var(--ease),filter .9s var(--ease)}
-.js .reveal.is-in{opacity:1;transform:none;filter:blur(0)}
-
-/* ---------------------------------------------------------- 响应式 */
-@media (max-width:980px){
-  .features{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .hero-grid{grid-template-columns:1fr;gap:22px;align-items:start}
-  .hero-side{flex-direction:row;flex-wrap:wrap;gap:18px}
-  .hero-meta{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .steps{grid-template-columns:1fr}
-  .panel__stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .statement:nth-child(3){margin-left:0}
-}
-@media (max-width:720px){
-  .nav{display:none}
-  .menu-btn{display:grid}
-  .site-head{padding-top:8px}
-  .head-inner{height:54px;padding:0 8px 0 16px;width:calc(100% - 2 * var(--pad));max-width:none}
-  .site-head.is-scrolled .head-inner{height:50px}
-  .hero{padding:clamp(94px,22vw,120px) 0 22px}
-  .hero-title{font-size:clamp(2.3rem,10.2vw,3rem);line-height:1.05}
-  .hero-meta{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:24px}
-  .hero-meta div{padding:11px 12px;border-radius:14px}
-  .section{padding:32px 0}
-  .sec-head{grid-template-columns:30px minmax(0,1fr);gap:12px;margin-bottom:18px}
-  .sec-note{grid-column:2/3;margin-top:2px}
-  .features{grid-template-columns:1fr;gap:8px}
-  .rows{padding:2px 14px;border-radius:18px}
-  .row-head{grid-template-columns:30px minmax(0,1fr) 28px;padding:15px 0;gap:12px}
-  .row-desc{grid-column:2/3;font-size:13px;margin-top:2px}
-  .row-icon{grid-row:1/3;grid-column:3/4}
-  .row-pad{padding-left:42px}
-  .panel{border-radius:20px;padding:20px;box-shadow:0 16px 40px rgba(23,23,23,.10) !important}
-  .panel::after{width:170px;height:170px;background-size:26px 26px}
-  .server-address{font-size:clamp(1.9rem,8.6vw,2.6rem)}
-  .panel__bottom{align-items:flex-start}
-  .group{padding:18px;border-radius:16px}
-  .statement{font-size:clamp(1.35rem,6.2vw,1.9rem);max-width:none}
-  .statement:nth-child(2){margin-left:0;text-align:left}
-  .statement:nth-child(2) small{margin-left:0}
-  .foot-inner{font-size:11.5px}
-  .pill{padding:7px 11px;font-size:12px}
-}
-@media (max-width:420px){
-  .hero-title{font-size:clamp(2.05rem,10.8vw,2.6rem)}
-  .hero-copy{font-size:14.5px}
-  .hero-meta dt{font-size:10.5px}
-  .hero-meta dd{font-size:1.2rem}
-  .brand__sub{display:none}
-  .brand{letter-spacing:.08em}
-  .pill .label{display:none}
-}
-
-@media (prefers-reduced-motion:reduce){
-  html{scroll-behavior:auto}
-  *,*::before,*::after{animation-duration:.001ms !important;animation-delay:0ms !important;transition-duration:.001ms !important}
-  .hero-title .line > span{animation:none;transform:none;opacity:1}
-  .hero-copy,.hero-side,.hero-meta{animation:none}
-  .js [data-stream] .ch{opacity:1;filter:none}
-  .js .reveal{opacity:1;transform:none;filter:none}
-  .statement .w{color:var(--ink)}
-}
-</style>
-</head>
-<body id="top">
-<a class="skip" href="#main">跳到主要内容</a>
-
-<header class="site-head" id="siteHead">
-  <div class="head-inner">
-    <a class="brand" href="#top" aria-label="星河 NEWWORK 首页">
-      <span class="brand__mark" aria-hidden="true">
-        <img src="logo-xingyun-mark.svg" alt="">
-      </span>
-      <span class="brand__word">星河<span class="brand__sub">NEWWORK</span></span>
-    </a>
-
-    <nav class="nav" aria-label="主导航">
-      <a href="#features">服务器特色</a>
-      <a href="#world">玩法内容</a>
-      <a href="#join">快速加入</a>
-      <a href="#faq">常见问题</a>
-    </nav>
-
-    <div class="head-actions">
-      <a class="pill" href="https://skin.tlstudio.top" target="_blank" rel="noopener" aria-label="打开皮肤站 skin.tlstudio.top">
-        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.2" r="2.7"/><path d="M2.8 13.4c0-2.7 2.3-4.4 5.2-4.4s5.2 1.7 5.2 4.4"/></svg>
-        <span class="label">皮肤站</span>
-      </a>
-      <button class="pill" type="button" data-copy="1130934610" aria-label="复制官方群号">
-        <svg class="ico copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="7" height="7" rx="1.5"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>
-        <svg class="ico check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>
-        <span class="label">群 <span class="tnum">1130934610</span></span>
-      </button>
-      <button class="menu-btn" type="button" id="menuBtn" aria-label="打开菜单" aria-expanded="false"><span></span><span></span></button>
-    </div>
-  </div>
-</header>
-
-<div class="menu-panel" id="menuPanel" aria-hidden="true">
-  <nav>
-    <a href="#features" style="--i:0">服务器特色<small>01</small></a>
-    <a href="#world" style="--i:1">玩法内容<small>02</small></a>
-    <a href="#server" style="--i:2">服务器状态<small>03</small></a>
-    <a href="#join" style="--i:3">快速加入<small>04</small></a>
-    <a href="#faq" style="--i:4">常见问题<small>05</small></a>
-    <a href="https://skin.tlstudio.top" target="_blank" rel="noopener" style="--i:5">皮肤站<small>↗</small></a>
-  </nav>
-  <div class="menu-foot"><span>星河 NEWWORK</span><span class="tnum">QQ 1130934610</span></div>
-</div>
-
-<main id="main">
-
-  <!-- ============================ Hero -->
-  <section class="hero">
-    <div class="shell">
-      <p class="eyebrow">我的世界服务器 · 火热开荒中</p>
-      <h1 class="hero-title">
-        <span class="line"><span>欢迎来到</span></span>
-        <span class="line"><span>星河 <em>NEWWORK</em></span></span>
-      </h1>
-
-      <div class="hero-grid">
-        <p class="hero-copy" data-stream>新世界刚开门，地形是全新的，资源还没人挖过。原版生存、友好生电、空岛与枪战航天都在这一个服里，永不换档。</p>
-        <div class="hero-side">
-          <a class="text-link" href="#join">
-            直接看怎么进服
-            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
-          </a>
-          <a class="text-link" href="#features">
-            先看服务器特色
-            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg>
-          </a>
-        </div>
-      </div>
-
-      <dl class="hero-meta">
-        <div><dt>开服状态</dt><dd>火热开荒</dd></div>
-        <div><dt>进服地址</dt><dd class="tnum">2</dd></div>
-        <div><dt>版本</dt><dd>互通</dd></div>
-        <div><dt>换档计划</dt><dd>永不换档</dd></div>
-      </dl>
-
-      <div class="addr-bar reveal">
-        <div class="addr">
-          <span class="addr__k">地址 01</span>
-          <span class="addr__v tnum">mc.tlstudio.top</span>
-          <button class="addr-btn" type="button" data-copy="mc.tlstudio.top" aria-label="复制 mc.tlstudio.top">
-            <svg class="ico copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="7" height="7" rx="1.5"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>
-            <svg class="ico check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>
-            <span class="copy-label">复制</span>
-          </button>
-        </div>
-        <div class="addr">
-          <span class="addr__k">地址 02</span>
-          <span class="addr__v tnum">mc.tps.homes</span>
-          <button class="addr-btn" type="button" data-copy="mc.tps.homes" aria-label="复制 mc.tps.homes">
-            <svg class="ico copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="7" height="7" rx="1.5"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>
-            <svg class="ico check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>
-            <span class="copy-label">复制</span>
-          </button>
-        </div>
-        <p class="addr-note">两个地址进的是同一个服，随便填哪个都行。版本互通，不用和队友对版本号。</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================ 服务器特色 -->
-  <section class="section" id="features">
-    <div class="shell">
-      <header class="sec-head">
-        <span class="sec-no tnum">01</span>
-        <h2 class="sec-title">服务器特色</h2>
-        <p class="sec-note">五条写在最前面。看完这一屏，你会知道这个服合不合你的口味。</p>
-      </header>
-
-      <div class="features">
-        <article class="card spot reveal">
-          <div class="card-no"><span class="tnum">01</span><span class="card-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><path d="M2.5 12.5V7l5.5-4 5.5 4v5.5"/><path d="M6 12.5V9h4v3.5"/></svg></span></div>
-          <h3>原版生存</h3>
-          <p>不塞花里胡哨的插件系统，方块、合成、战斗都还是你熟悉的那套。体验最纯粹的乐趣。</p>
-          <span class="card-tag">纯原版手感</span>
-        </article>
-
-        <article class="card spot reveal">
-          <div class="card-no"><span class="tnum">02</span><span class="card-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><path d="M9 11.2h4.5M11.2 9v4.5"/></svg></span></div>
-          <h3>友好生电</h3>
-          <p>支持各类红石与机器工程，漏斗时钟、村民交易所、刷铁机这类东西都能正常跑，不卡你。</p>
-          <span class="card-tag">红石 / 机器 / 刷怪</span>
-        </article>
-
-        <article class="card spot reveal">
-          <div class="card-no"><span class="tnum">03</span><span class="card-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><path d="M8 2v3M8 11v3M2 8h3M11 8h3"/><circle cx="8" cy="8" r="2.4"/></svg></span></div>
-          <h3>玩法内容</h3>
-          <p>无规则、生电、空岛、枪战航天，想怎么玩就怎么玩，一个服装下四种口味。</p>
-          <span class="card-tag">多条线路</span>
-        </article>
-
-        <article class="card spot reveal">
-          <div class="card-no"><span class="tnum">04</span><span class="card-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 4.8V8l2.2 1.4"/></svg></span></div>
-          <h3>长期开服</h3>
-          <p>承诺永不换档。你现在盖的城堡、攒的箱子、养的机器，明年还在原地。</p>
-          <span class="card-tag">心血有保障</span>
-        </article>
-
-        <article class="card spot reveal">
-          <div class="card-no"><span class="tnum">05</span><span class="card-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><path d="M8 2.5l4.5 2.2v4.1c0 2.5-1.9 4.2-4.5 5-2.6-.8-4.5-2.5-4.5-5V4.7z"/><path d="M6.2 8.1 7.6 9.5l2.4-2.6"/></svg></span></div>
-          <h3>支持第三方</h3>
-          <p>无正版验证也能轻松畅玩。用第三方启动器、离线账号，照样进得来。</p>
-          <span class="card-tag">离线可进</span>
-        </article>
-
-        <article class="card spot reveal">
-          <div class="card-no"><span class="tnum">06</span><span class="card-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><path d="M2.5 4.5h11v7h-11z"/><path d="M2.5 7h11M6 4.5v7"/></svg></span></div>
-          <h3>开荒期进场</h3>
-          <p>世界刚开，地图上还没有别人的城堡和矿洞。现在进来，历史从你这块地基开始写。</p>
-          <span class="card-tag">火热开荒中</span>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================ 玩法内容 -->
-  <section class="section" id="world">
-    <div class="shell">
-      <header class="sec-head">
-        <span class="sec-no tnum">02</span>
-        <h2 class="sec-title">玩法内容</h2>
-        <p class="sec-note">四条线，每条都能单独住下来。展开展开看具体是什么。</p>
-      </header>
-
-      <div class="rows">
-        <article class="row">
-          <button class="row-head" type="button" aria-expanded="false" aria-controls="body-free">
-            <span class="row-no tnum">01</span>
-            <span class="row-title">无规则</span>
-            <span class="row-desc">不受条条框框约束，先把世界打下来</span>
-            <span class="row-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>
-          </button>
-          <div class="row-body" id="body-free">
-            <div class="row-body-in">
-              <div class="row-pad">
-                <p>不搞一堆限制令。你可以跑商、建城、结盟、抢地盘，也可以一个人躲到地图角落盖房子。真正需要守的只有一条：别把服务器玩崩。</p>
-                <div class="row-tags"><span>自由建造</span><span>跑商结盟</span><span>无强制任务</span></div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <article class="row">
-          <button class="row-head" type="button" aria-expanded="false" aria-controls="body-tech">
-            <span class="row-no tnum">02</span>
-            <span class="row-title">生电</span>
-            <span class="row-desc">红石、机器、自动化工厂全开</span>
-            <span class="row-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>
-          </button>
-          <div class="row-body" id="body-tech">
-            <div class="row-body-in">
-              <div class="row-pad">
-                <p>适合喜欢研究红石和机器的人。刷铁、刷金、刷怪塔、村民交易大厅，只要技术上做得出来，服里就让它跑起来。TNT 复制一类会拖垮服务器的东西照旧不开放。</p>
-                <div class="row-tags"><span>红石电路</span><span>刷怪塔</span><span>自动化农场</span></div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <article class="row">
-          <button class="row-head" type="button" aria-expanded="false" aria-controls="body-sky">
-            <span class="row-no tnum">03</span>
-            <span class="row-title">空岛</span>
-            <span class="row-desc">从一棵树、一个箱子开始</span>
-            <span class="row-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>
-          </button>
-          <div class="row-body" id="body-sky">
-            <div class="row-body-in">
-              <div class="row-pad">
-                <p>想慢节奏就上岛。开局只有一小块地和一棵树，靠刷石机和作物一点点把岛撑大，最后变成半空中的城市。</p>
-                <div class="row-tags"><span>独立存档</span><span>单人或组队</span><span>刷石起家</span></div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <article class="row">
-          <button class="row-head" type="button" aria-expanded="false" aria-controls="body-gun">
-            <span class="row-no tnum">04</span>
-            <span class="row-title">枪战 / 航天</span>
-            <span class="row-desc">换一种玩法，热兵器与火箭都要有</span>
-            <span class="row-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>
-          </button>
-          <div class="row-body" id="body-gun">
-            <div class="row-body-in">
-              <div class="row-pad">
-                <p>纯生存玩累了就换频道：枪战地图打对抗，航天线造火箭去别的星球看看。两条线都独立开，不影响你在主世界的存档和进度。</p>
-                <div class="row-tags"><span>枪械对抗</span><span>火箭航天</span><span>独立地图</span></div>
-              </div>
-            </div>
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================ 服务器 -->
-  <section class="section" id="server">
-    <div class="shell">
-      <header class="sec-head">
-        <span class="sec-no tnum">03</span>
-        <h2 class="sec-title">服务器</h2>
-        <p class="sec-note">开荒期在线人数每天都在爬。进群看实时公告，群里有人一直在。</p>
-      </header>
-
-      <div class="panel reveal">
-        <div class="panel__top">
-          <span class="live"><i></i><b>火热开荒中</b><span id="liveNote">开荒期 · 现在进来就是元老</span></span>
-          <span>XINGHE · NEWWORK</span>
-        </div>
-
-        <p class="server-address"><small>服务器地址</small>mc.tlstudio.top</p>
-        <p class="server-address server-address--alt"><small>备用地址</small>mc.tps.homes</p>
-
-        <div class="panel__bottom">
-          <div class="panel__left">
-            <p class="motto">原版生存 · 友好生电 · 无规则 / 空岛 / 枪战航天。永不换档，无正版验证也能进。多人游戏里直接把上面的地址填进去就能玩，卡住了进群问。</p>
-          </div>
-          <div class="actions">
-            <button class="btn-dark" type="button" data-copy="mc.tlstudio.top" data-primary>
-              <span class="copy-label">复制服务器地址</span>
-              <svg class="ico copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="7" height="7" rx="1.5"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>
-              <svg class="ico check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>
-            </button>
-            <a class="ghost" href="#join">
-              加入指引
-              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
-            </a>
-          </div>
-        </div>
-
-        <dl class="panel__stats">
-          <div><dt>阶段</dt><dd>开荒期</dd></div>
-          <div><dt>地址</dt><dd class="tnum">×2</dd></div>
-          <div><dt>正版</dt><dd>不需要</dd></div>
-          <div><dt>官方群</dt><dd class="tnum">1130934610</dd></div>
-        </dl>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================ 加入 -->
-  <section class="section" id="join">
-    <div class="shell">
-      <header class="sec-head">
-        <span class="sec-no tnum">04</span>
-        <h2 class="sec-title">快速加入指引</h2>
-        <p class="sec-note">流程超简单，总共耗时不到 3 分钟。</p>
-      </header>
-
-      <div class="steps">
-        <div class="step reveal">
-          <span class="step__no">STEP 01</span>
-          <b>启动游戏</b>
-          <p>打开你的启动器，版本不限，进到主菜单就行。没有正版也能进。</p>
-        </div>
-        <div class="step reveal">
-          <span class="step__no">STEP 02</span>
-          <b>填服务器地址</b>
-          <p>多人游戏 → 添加服务器，地址填 <span class="tnum">mc.tlstudio.top</span> 或 <span class="tnum">mc.tps.homes</span>，任意一个。</p>
-        </div>
-        <div class="step reveal">
-          <span class="step__no">STEP 03</span>
-          <b>进服盖第一块砖</b>
-          <p>先找个地方安家。开荒期地图干净，选哪儿都是新地。卡住了就进群问。</p>
-        </div>
-      </div>
-
-      <div class="group reveal">
-        <div>
-          <p class="group__label">官方 QQ 群</p>
-          <p class="group__num"><a href="https://qm.qq.com/q/?k=1130934610" target="_blank" rel="noopener" class="tnum">1130934610</a></p>
-          <p class="group__hint">期待你的到来，疑问随时解答～</p>
-        </div>
-        <div class="group__side">
-          <button class="btn-dark" type="button" data-copy="1130934610">
-            <span class="copy-label">复制群号</span>
-            <svg class="ico copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="7" height="7" rx="1.5"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>
-            <svg class="ico check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>
-          </button>
-          <span class="note">点群号也能直接跳转加群</span>
-        </div>
-      </div>
-
-      <div class="group reveal">
-        <div>
-          <p class="group__label">我的世界皮肤站</p>
-          <p class="group__num"><a href="https://skin.tlstudio.top" target="_blank" rel="noopener" class="tnum">skin.tlstudio.top</a></p>
-          <p class="group__hint">上传和更换正版皮肤，用的是你自己的账号，不用再折腾外网皮肤站。主站连不上就走副站 <a href="https://skin.tps.homes" target="_blank" rel="noopener" class="tnum">skin.tps.homes</a>，同一个站，账号通用。</p>
-        </div>
-        <div class="group__side">
-          <a class="btn-dark" href="https://skin.tlstudio.top" target="_blank" rel="noopener">
-            <span>前往皮肤站</span>
-            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
-          </a>
-          <a class="note" href="https://skin.tps.homes" target="_blank" rel="noopener">副站：skin.tps.homes</a>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================ 原则 -->
-  <section class="section" id="principles">
-    <div class="shell">
-      <header class="sec-head">
-        <span class="sec-no tnum">05</span>
-        <h2 class="sec-title">我们的承诺</h2>
-        <p class="sec-note">三条，写在前面。</p>
-      </header>
-
-      <div class="principles" data-lit>
-        <p class="statement reveal">永不换档。<br>你盖的东西一直都在。<small>开荒期进来的人，几年后还能指着自己第一间小屋讲这段。</small></p>
-        <p class="statement reveal">不设正版门槛。<br>想玩的人都能进来。<small>用第三方启动器、离线账号，照样能进服玩。</small></p>
-        <p class="statement reveal">原版的事，<br>就交给原版。<small>不拿氪金商店和奇怪插件把服务器改成另一款游戏。</small></p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================ FAQ -->
-  <section class="section" id="faq">
-    <div class="shell">
-      <header class="sec-head">
-        <span class="sec-no tnum">06</span>
-        <h2 class="sec-title">常见问题</h2>
-        <p class="sec-note">进群前想知道的，大概都在这儿。没写到的直接群里问。</p>
-      </header>
-
-      <div class="faq">
-        <details>
-          <summary>没有正版账号能进吗？<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-          <p>能。服务器不强制正版验证，第三方启动器、离线登录都可以进服玩，这也是我们一直保留的设定。</p>
-        </details>
-        <details>
-          <summary>服务器会换档吗？我的存档会没吗？<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-          <p>不换档。这是写在承诺里的第一条：世界长期保留，你自己盖的建筑和机器都会留在原地。日常会做备份，误炸误拆还能找回来。</p>
-        </details>
-        <details>
-          <summary>能玩红石和自动化机器吗？<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-          <p>能。服务器是友好生电向，刷铁机、村民交易、自动化农场这些都支持。唯一的要求是别把机器搭到拖垮整个服务器，具体尺度群里管理员会说清楚。</p>
-        </details>
-        <details>
-          <summary>多个玩法线会互相影响吗？<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-          <p>不会。生电、空岛、枪战航天各自独立，主世界的存档、背包和进度不受影响，切过去玩再切回来都还在。</p>
-        </details>
-        <details>
-          <summary>地址填哪个？版本要一样吗？<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-          <p><span class="tnum">mc.tlstudio.top</span> 和 <span class="tnum">mc.tps.homes</span> 指的是同一个服，填哪个都能进。服务器按版本互通处理，你和队友不用来回对版本号；真遇到进不去，先把启动器更新到最新版本再试。</p>
-        </details>
-      </div>
-    </div>
-  </section>
-
-</main>
-
-<footer class="site-foot">
-  <div class="shell foot-inner">
-    <span>© <span class="tnum" id="year">2026</span> 星河 NEWWORK · 我的世界服务器</span>
-    <div class="foot-links">
-      <a href="#join">加入指引</a>
-      <a href="#faq">常见问题</a>
-      <a href="#top">回到顶部</a>
-    </div>
-  </div>
-</footer>
-
-<script>
-(function () {
-  "use strict";
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-  var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  /* 年份 */
-  var y = $("#year");
-  if (y) y.textContent = String(new Date().getFullYear());
-
-  /* 顶栏 */
-  var head = $("#siteHead");
-  var lastY = window.pageYOffset;
-  function onScroll() {
-    var y2 = window.pageYOffset;
-    head.classList.toggle("is-scrolled", y2 > 8);
-    if (y2 > 260 && y2 > lastY + 4) head.classList.add("is-hidden");
-    else if (y2 < lastY - 4 || y2 < 120) head.classList.remove("is-hidden");
-    lastY = y2;
-  }
-  window.addEventListener("scroll", onScroll, { passive: true });
-  onScroll();
-
-  /* 移动菜单 */
-  var menuBtn = $("#menuBtn");
-  var menuPanel = $("#menuPanel");
-  if (menuBtn && menuPanel) {
-    var setMenu = function (open) {
-      menuBtn.classList.toggle("is-open", open);
-      menuPanel.classList.toggle("is-open", open);
-      menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
-      menuPanel.setAttribute("aria-hidden", open ? "false" : "true");
-      document.body.style.overflow = open ? "hidden" : "";
-    };
-    menuBtn.addEventListener("click", function () {
-      setMenu(!menuPanel.classList.contains("is-open"));
-    });
-    $$("a", menuPanel).forEach(function (a) {
-      a.addEventListener("click", function () { setMenu(false); });
-    });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") setMenu(false);
-    });
-  }
-
-  /* 流式文字：blur(6px) → 0，120ms，字间 30ms */
-  var stream = $("[data-stream]");
-  if (stream) {
-    if (!reduced && window.innerWidth > 640) {
-      var text = stream.textContent.trim();
-      stream.textContent = "";
-      var seq = 0;
-      function addChar(parent, ch) {
-        var span = document.createElement("span");
-        span.className = "ch";
-        span.textContent = ch;
-        span.style.setProperty("--i", seq++);
-        parent.appendChild(span);
+  <!--
+    星河 NEWWORK 官网首页 · 静态骨架
+    ============================================================================
+    这个文件只负责结构与语义：样式在 assets/css，逻辑在 js/site/app.js（再分发到
+    js/site/<区块>.js）。改标记前请先看 assets/css/site.css 顶部的「标记契约」——
+    那些类名是 HTML 与 JS 之间唯一的接口。
+
+    每个内容区块都有两条路径：
+      ① 下方手写的静态内容 —— 无 JS、首屏渲染、搜索引擎都能拿到；
+      ② js/site/<区块>.js 接管后先 clear() 再重建 —— 数据来自模块内的文案与接口。
+    所以静态内容的类名必须与模块产出的完全一致，否则接管瞬间会跳一下版。
+
+    区块发现规则（见 js/site/app.js 的 BLOCK_DEFS）：
+      按类名钩子（.feature-grid / .server-showcase / .status-cards / .team-grid /
+      .gallery-grid / .join-card / .site-footer / .hero / .site-nav）或 [data-block="id"] 命中，
+      命中才去动态 import 对应模块。公告条是唯一只能靠 data-block 发现的区块。
+  -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <title>星河 NEWWORK — Minecraft Java 版服务器官网</title>
+  <meta name="description" content="星河 NEWWORK 是一个生电友好的 Minecraft Java 版服务器：统一进服地址 mc.tps.homes，支持外置登录、实时状态监测与在线投影预览。">
+  <meta name="keywords" content="Minecraft,MC 服务器,星河 NEWWORK,TLSTUDIO,生电,红石,服务器状态,投影预览">
+  <meta name="robots" content="index,follow">
+  <!--
+    theme-color 的最终取值归 core/theme.js：initTheme() 与每次切换都会把它改写成 --bg 的实际值。
+    这里只给浅色初值，免得脚本执行前地址栏先闪一下浏览器默认灰。
+  -->
+  <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://www.tps.homes/">
+
+  <!-- Open Graph：QQ / 微信 / Discord 的分享卡片读这一组 -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="星河 NEWWORK">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="星河 NEWWORK — 与好友一起冒险的 Minecraft 服务器">
+  <meta property="og:description" content="生电友好、统一进服地址 mc.tps.homes、外置登录与实时状态监测。进来就能联机，不用折腾。">
+  <meta property="og:url" content="https://www.tps.homes/">
+  <meta property="og:image" content="https://www.tps.homes/assets/img/og-cover.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="星河 NEWWORK · 进服地址 mc.tps.homes">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="星河 NEWWORK — Minecraft Java 版服务器">
+  <meta name="twitter:description" content="生电友好、统一进服地址 mc.tps.homes、外置登录与实时状态监测。">
+  <meta name="twitter:image" content="https://www.tps.homes/assets/img/og-cover.png">
+  <meta name="twitter:image:alt" content="星河 NEWWORK · 进服地址 mc.tps.homes">
+
+  <!-- 图标与 manifest：文件名与 js/site/footer.js 里用的 assets/img/logo.png 保持一致 -->
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/img/favicon-16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+
+  <!--
+    防闪烁主题脚本：必须早于任何样式表，且不能是 module（module 默认 defer，
+    等它跑起来页面早画完一帧浅色了）。读写的键与数据形状必须与 core/storage.js 一致：
+    localStorage['xinghe:theme'] 存的是 JSON 包装体 { v: 偏好, e: 过期时间戳 }。
+    任何一步失败（隐私模式禁用存储、值被改坏）都静默回落到 light，绝不阻断渲染。
+  -->
+  <script>
+    (function () {
+      'use strict';
+      var resolved = 'light';
+      var pref = 'system';
+      try {
+        var raw = window.localStorage.getItem('xinghe:theme');
+        if (raw) {
+          var box = JSON.parse(raw);
+          pref = (box && typeof box === 'object' && 'v' in box) ? box.v : box;
+          // storage.js 的过期语义：过期即视为没存过
+          if (box && typeof box === 'object' && box.e && Date.now() > box.e) pref = 'system';
+        }
+      } catch (e) {
+        pref = 'system';
       }
-      var re = /[A-Za-z0-9@._:\/\-]+|\s+|([\s\S])/g;
-      var m;
-      while ((m = re.exec(text)) !== null) {
-        var tok = m[0];
-        if (tok.length > 1 && /^[A-Za-z0-9@._:\/\-]+$/.test(tok)) {
-          var wrap = document.createElement("span");
-          wrap.className = "nw";
-          Array.prototype.forEach.call(tok, function (c) { addChar(wrap, c); });
-          stream.appendChild(wrap);
-        } else {
-          addChar(stream, tok);
+      if (pref === 'light' || pref === 'dark') {
+        resolved = pref;
+      } else {
+        pref = 'system';
+        try {
+          // 与 core/theme.js 用同一个判据，避免首屏与后续渲染对不上
+          if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) resolved = 'dark';
+        } catch (e) {
+          resolved = 'light';
         }
       }
-      $$(".ch", stream).forEach(function (el) {
-        el.addEventListener("animationend", function () {
-          el.style.filter = "none";
-          el.style.willChange = "auto";
-        }, { once: true });
-      });
+      var root = document.documentElement;
+      // data-theme 只写解析结果：tokens.css 只认 light/dark，写 "system" 会让深色模式失效。
+      root.setAttribute('data-theme', resolved);
+      // 偏好单独留一个属性，方便调试与后续样式钩子区分「用户选了深色」与「跟随系统得到深色」
+      root.setAttribute('data-theme-preference', pref);
+    })();
+  </script>
+
+  <!--
+    跳到主内容的链接：components.css / base.css 都没有对应的工具类，admin.css 里的
+    .admin-skip-link 是后台专用且没有随本页加载。为了让键盘用户能看见它，
+    这段样式就近放在本文件里（只引用 tokens 变量，不写任何颜色字面量）。
+  -->
+  <style>
+    .skip-link {
+      position: fixed;
+      top: var(--sp-2);
+      left: var(--sp-2);
+      z-index: calc(var(--z-toast) + 1);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--radius-sm);
+      background: var(--brand-600);
+      color: var(--gray-0);
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
+      text-decoration: none;
+      box-shadow: var(--shadow-2);
+      /* 用位移移出视口而不是 display:none —— 后者会让它彻底退出 Tab 序列 */
+      transform: translateY(calc(-100% - var(--sp-6)));
+      transition: transform var(--dur-fast) var(--ease-out);
     }
-  }
 
-  /* 折叠行：Grid 0fr → 1fr */
-  $$(".row-head").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var row = btn.closest(".row");
-      var open = row.classList.toggle("is-open");
-      btn.setAttribute("aria-expanded", open ? "true" : "false");
-    });
-  });
+    .skip-link:focus,
+    .skip-link:focus-visible {
+      transform: translateY(0);
+    }
+  </style>
 
-  /* 复制 */
-  var CLIP = (function () {
-    var t = document.createElement("textarea");
-    var ok = document.queryCommandSupported && document.queryCommandSupported("copy");
-    t.setAttribute("readonly", "");
-    t.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
-    document.body.appendChild(t);
-    return function (text) {
-      if (navigator.clipboard && window.isSecureContext) {
-        return navigator.clipboard.writeText(text);
-      }
-      return new Promise(function (res, rej) {
-        if (!ok) { rej(new Error("unsupported")); return; }
-        t.value = text;
-        t.select();
-        t.setSelectionRange(0, text.length);
-        try { document.execCommand("copy") ? res() : rej(new Error("failed")); }
-        catch (e) { rej(e); }
-      });
-    };
-  })();
+  <!-- 样式表顺序即层叠顺序：令牌 → 基础 → 组件 → 覆盖层 → 页面 -->
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/base.css">
+  <link rel="stylesheet" href="assets/css/components.css">
+  <link rel="stylesheet" href="assets/css/overlays.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+</head>
 
-  $$("[data-copy]").forEach(function (btn) {
-    var resetTimer = 0;
-    btn.addEventListener("click", function () {
-      var val = btn.getAttribute("data-copy");
-      CLIP(val).then(function () {
-        btn.classList.add("is-copied");
-        var label = $(".copy-label", btn);
-        var old = label ? label.textContent : "";
-        if (label) label.textContent = "已复制";
-        clearTimeout(resetTimer);
-        resetTimer = setTimeout(function () {
-          btn.classList.remove("is-copied");
-          if (label) label.textContent = old;
-        }, 2500);
-      }).catch(function () {
-        var label = $(".copy-label", btn);
-        if (label) label.textContent = "复制失败，请手动选择";
-      });
-    });
-  });
+<body id="top">
+  <!-- 键盘用户的第一个焦点：Tab 一次就跳过公告条与整条导航 -->
+  <a class="skip-link" href="#main">跳到主要内容</a>
 
-  /* 揭示 */
-  var revealEls = $$(".reveal");
-  var forceIn = /[?&]static\b/.test(location.search);
-  if ("IntersectionObserver" in window && !reduced && !forceIn) {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) {
-          en.target.classList.add("is-in");
-          io.unobserve(en.target);
-        }
-      });
-    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
-    revealEls.forEach(function (el) { io.observe(el); });
-  } else {
-    revealEls.forEach(function (el) { el.classList.add("is-in"); });
-  }
+  <!--
+    公告条：唯一只能靠 [data-block="announcement"] 被发现的区块。
+    默认 hidden —— 没有公告时不留一条空色带；js/site/announcements.js 拿到数据后
+    会自己改 hidden 并按 .announcement-bar__icon / __text / __link / __close 重建内部结构。
+  -->
+  <div id="announcement-bar" class="announcement-bar" data-role="announcement" data-block="announcement"
+       role="region" aria-label="站点公告" hidden>
+    <span class="announcement-bar__icon" aria-hidden="true"></span>
+    <p class="announcement-bar__text"></p>
+    <a class="announcement-bar__link" href="#" hidden>查看详情</a>
+    <button type="button" class="announcement-bar__close" aria-label="关闭这条公告">
+      <span data-icon="x" data-icon-size="16" aria-hidden="true"></span>
+    </button>
+  </div>
 
-  /* 原则：字逐亮 */
-  var litBox = $("[data-lit]");
-  if (litBox) {
-    $$(".statement", litBox).forEach(function (p) {
-      if (p.querySelector(".w")) return;
-      var html = p.innerHTML;
-      var holder = document.createElement("div");
-      holder.innerHTML = html;
-      var small = holder.querySelector("small");
-      var smallHTML = small ? small.outerHTML : "";
-      if (small) small.remove();
-      var bodyHTML = holder.innerHTML;
-      var out = "", tagRe = /(<[^>]+>)/g, parts = bodyHTML.split(tagRe);
-      var idx = 0;
-      parts.forEach(function (part) {
-        if (!part) return;
-        if (part.charAt(0) === "<") { out += part; return; }
-        Array.prototype.forEach.call(part, function (ch) {
-          if (/\s/.test(ch)) { out += ch; return; }
-          out += '<span class="w" style="transition-delay:' + (idx % 24) * 26 + 'ms">' + ch + "</span>";
-          idx++;
-        });
-      });
-      p.innerHTML = out + smallHTML;
-    });
-    var lio = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) {
-          en.target.classList.add("is-lit");
-          lio.unobserve(en.target);
-        }
-      });
-    }, { threshold: 0.4 });
-    $$(".statement", litBox).forEach(function (p) { lio.observe(p); });
-  }
+  <!--
+    导航：js/site/nav.js 负责吸顶毛玻璃、滚动高亮、主题切换、移动端抽屉（抽屉由它现场生成，
+    所以这里不写 .nav-drawer，免得两份链接走样）。
+    图标用 <span data-icon="名字"> 占位，由 core/icons.js 的 hydrateIcons() 落地成 Lucide 内联 SVG。
+  -->
+  <header class="site-nav" id="site-nav" data-role="site-nav">
+    <div class="site-nav__inner">
+      <a class="site-nav__brand" href="index.html" aria-label="星河 NEWWORK，返回首页">
+        <img class="site-nav__logo" src="assets/img/logo.png" data-img="logo" alt=""
+             width="34" height="34" decoding="async">
+        <span class="site-nav__name">
+          <span>星河 NEWWORK</span>
+          <span class="site-nav__name-sub">TLSTUDIO MINECRAFT SERVER</span>
+        </span>
+      </a>
 
-  /* 指针聚光 */
-  if (window.matchMedia && window.matchMedia("(hover:hover) and (pointer:fine)").matches) {
-    $$(".spot").forEach(function (el) {
-      el.addEventListener("pointermove", function (e) {
-        var r = el.getBoundingClientRect();
-        el.style.setProperty("--mx", ((e.clientX - r.left) / r.width * 100) + "%");
-        el.style.setProperty("--my", ((e.clientY - r.top) / r.height * 100) + "%");
-      });
-    });
-  }
-})();
-</script>
+      <nav aria-label="主导航">
+        <ul class="site-nav__menu">
+          <li><a class="site-nav__link" href="index.html" aria-current="page">主页</a></li>
+          <li><a class="site-nav__link" href="#features">服务器特色</a></li>
+          <li><a class="site-nav__link" href="#servers">服务器介绍</a></li>
+          <li><a class="site-nav__link" href="#status">服务器状态</a></li>
+          <li><a class="site-nav__link" href="#team">管理组</a></li>
+          <li><a class="site-nav__link" href="#gallery">玩家作品</a></li>
+          <li><a class="site-nav__link" href="#join">加入我们</a></li>
+        </ul>
+      </nav>
+
+      <div class="site-nav__actions">
+        <!--
+          状态页与皮肤站都是独立站点。用图标按钮而不是文字链接：<1024px 时文字会把
+          品牌名挤出视口，而 .site-nav__icon-btn 是 40×40 的固定命中区，任何宽度都放得下。
+          可访问名交给 aria-label，title 只做鼠标悬停提示。
+        -->
+        <a class="site-nav__icon-btn" href="/status/" data-status-link target="_blank" rel="noopener noreferrer"
+           aria-label="服务状态页（在新窗口打开）" title="服务状态页">
+          <span data-icon="activity" data-icon-size="18" aria-hidden="true"></span>
+        </a>
+        <a class="site-nav__icon-btn" href="https://skin.tlstudio.top/" target="_blank" rel="noopener noreferrer"
+           aria-label="皮肤站（在新窗口打开）" title="皮肤站">
+          <span data-icon="palette" data-icon-size="18" aria-hidden="true"></span>
+        </a>
+
+        <!-- 主题切换：图标与 aria-label 由 nav.js 每次渲染时重写（浅色 / 深色 / 跟随系统） -->
+        <button type="button" class="site-nav__icon-btn" data-theme-toggle
+                aria-label="切换主题" title="切换主题（浅色 / 深色 / 跟随系统）">
+          <span data-icon="sun" data-icon-size="18" aria-hidden="true"></span>
+        </button>
+
+        <!-- 菜单按钮只在 <1024px 显示（site.css 负责），点击后由 nav.js 打开它生成的抽屉 -->
+        <button type="button" class="site-nav__toggle" data-nav-toggle
+                aria-label="打开导航菜单" aria-expanded="false" aria-controls="site-nav-drawer">
+          <span data-icon="menu" data-icon-size="20" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <noscript>
+      <div class="site-inner mt-4">
+        <div class="alert alert-warn">
+          <div class="alert-body">
+            <p class="alert-title">当前浏览器未启用 JavaScript</p>
+            <p class="alert-desc">
+              页面正文仍然可以阅读，但实时在线人数、节点状态与作品墙需要脚本运行。
+              你也可以直接前往状态页查看服务状态。
+            </p>
+          </div>
+        </div>
+      </div>
+    </noscript>
+
+    <!-- =====================================================================
+       * 1. Hero —— js/site/hero.js 负责打字机标题、入场动效与在线人数
+       * ================================================================== -->
+    <section class="hero" id="hero" aria-labelledby="hero-title">
+      <div class="hero__inner">
+        <!--
+          在线人数徽章。
+          #hero-total-players 必须落在数字本身：hero.js 用 el.closest('.hero__badge') 找徽章，
+          再往 el.textContent 里写数字（写成徽章本身会把圆点和文案一起清掉）。
+          徽章文案里带「在线」二字，hero.js 因此不会再补一个 aria-label 造成重复朗读。
+          data-players 是 app.js 的在线人数挂载点（[data-players]）。
+        -->
+        <div class="hero__badge" data-online="unknown" data-hero-reveal data-players>
+          <span class="hero__badge-dot" aria-hidden="true"></span>
+          <span>当前在线 <strong id="hero-total-players">--</strong> 人</span>
+        </div>
+
+        <h1 class="hero__title" id="hero-title">
+          与好友一起，在 <span class="hero__title-accent">星河 NEWWORK</span> 建一座世界
+        </h1>
+        <p class="hero__subtitle">
+          生电友好，生存服和创造服共用一个地址，用皮肤站账号登录。红石机械跑得动，家也炸不掉——
+          想来玩，复制个地址就行。
+        </p>
+
+        <div class="hero__actions">
+          <!-- data-hero-scroll 是 hero.js 的 CTA 钩子（它只认 join / features 两个目标） -->
+          <a class="btn btn-primary" href="#join" data-hero-scroll="join">加入服务器</a>
+          <a class="btn btn-outline" href="#status">查看服务器状态</a>
+        </div>
+
+        <p class="hero__hint">Java 版 1.21.6 · 外置登录（用皮肤站账号验证）</p>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+       * 2. 服务器特色（6 张卡）—— js/site/features.js
+       * ================================================================== -->
+    <section class="site-section site-section--alt" id="features" aria-labelledby="features-title">
+      <div class="site-inner">
+        <div class="section-head">
+          <span class="section-eyebrow">服务器特色</span>
+          <h2 class="section-title" id="features-title">不是又一个开一天就凉的服</h2>
+          <p class="section-desc">稳定、安全、真的能玩生电——这几件事写进规则，也写进运维日程。</p>
+        </div>
+
+        <div class="feature-grid" data-role="features">
+          <article class="feature-card">
+            <span class="feature-card__icon" aria-hidden="true"><span data-icon="zap" data-icon-size="22"></span></span>
+            <h3 class="feature-card__title">生电友好</h3>
+            <p class="feature-card__desc">原版生电设备（刷铁机、刷怪塔、全自动农场等）长期开放，红石、实体与漏斗行为不做魔改。</p>
+          </article>
+          <article class="feature-card">
+            <span class="feature-card__icon" aria-hidden="true"><span data-icon="activity" data-icon-size="22"></span></span>
+            <h3 class="feature-card__title">稳定在线</h3>
+            <p class="feature-card__desc">实时监测美国 CN2 GIA、移动与京东云 BGP 三条线路；每天本地快照，每周异地备份。</p>
+          </article>
+          <article class="feature-card">
+            <span class="feature-card__icon" aria-hidden="true"><span data-icon="shield-check" data-icon-size="22"></span></span>
+            <h3 class="feature-card__title">安全保障</h3>
+            <p class="feature-card__desc">外置登录 + 自建皮肤站，注册需邀请码；反作弊常开，误封可申诉复核。</p>
+          </article>
+          <article class="feature-card">
+            <span class="feature-card__icon" aria-hidden="true"><span data-icon="message-circle" data-icon-size="22"></span></span>
+            <h3 class="feature-card__title">语音服务</h3>
+            <p class="feature-card__desc">内置游戏内语音，进服即用、不用额外装客户端；支持分队频道。</p>
+          </article>
+          <article class="feature-card">
+            <span class="feature-card__icon" aria-hidden="true"><span data-icon="users" data-icon-size="22"></span></span>
+            <h3 class="feature-card__title">活跃管理</h3>
+            <p class="feature-card__desc">管理组每天在线，投诉与建议在 QQ 群里当天回，处理结果会公示。</p>
+          </article>
+          <article class="feature-card">
+            <span class="feature-card__icon" aria-hidden="true"><span data-icon="trophy" data-icon-size="22"></span></span>
+            <h3 class="feature-card__title">丰富活动</h3>
+            <p class="feature-card__desc">节假日建筑赛、PVP 周赛、寻宝与跑酷，活动预告提前一周发在群里。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+       * 3. 服务器介绍（2 个，图文左右交替）—— js/site/servers.js
+       * 文案与 servers.js 的 SERVERS 数据保持一致，接管时不会换一套说法
+       * ================================================================== -->
+    <section class="site-section" id="servers" aria-labelledby="servers-title">
+      <div class="site-inner">
+        <div class="section-head">
+          <span class="section-eyebrow">服务器介绍</span>
+          <h2 class="section-title" id="servers-title">两个服，一个地址</h2>
+          <p class="section-desc">同一个账号、同一个皮肤站，生存服和创造服都从 <code>mc.tps.homes</code> 进入。</p>
+        </div>
+
+        <div class="server-showcase" data-role="servers">
+          <article class="server-item" data-server-id="survival">
+            <div class="server-item__media">
+              <img src="assets/img/server-survival.webp" data-img="server-survival"
+                   alt="生存服游戏画面：自动化农场与红石机械之间的基地"
+                   width="1200" height="750" loading="lazy" decoding="async">
+            </div>
+            <div class="server-item__body">
+              <span class="server-item__eyebrow">核心服</span>
+              <h3 class="server-item__title">生存服</h3>
+              <p class="server-item__desc">
+                服务器的主世界，原版生存 + Carpet 等生电组件。可以造红石机械、全自动农场，
+                也能找个山谷安静盖房子；地图长期不删档。
+              </p>
+              <ul class="server-item__meta">
+                <li>原版生存</li>
+                <li>生电组件</li>
+                <li>长期不删档</li>
+                <li><strong>1.21.6</strong></li>
+              </ul>
+              <div class="server-item__actions">
+                <code>mc.tps.homes</code>
+                <a class="btn btn-primary btn-sm" href="#join">进服方式</a>
+                <a class="btn btn-ghost btn-sm" href="#status">实时状态</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="server-item" data-server-id="creative">
+            <div class="server-item__media">
+              <img src="assets/img/server-creative.webp" data-img="server-creative"
+                   alt="创造服游戏画面：开阔建造平台上的大型建筑"
+                   width="1200" height="750" loading="lazy" decoding="async">
+            </div>
+            <div class="server-item__body">
+              <span class="server-item__eyebrow">自由建造</span>
+              <h3 class="server-item__title">创造服</h3>
+              <p class="server-item__desc">
+                无限方块与飞行权限，专门用来折腾大型建筑和红石原型。先在这里搭骨架，
+                满意了再搬到生存服，不影响生存服的地图与性能。
+              </p>
+              <ul class="server-item__meta">
+                <li>无限方块</li>
+                <li>飞行权限</li>
+                <li>独立地图</li>
+                <li>作品可迁移</li>
+              </ul>
+              <div class="server-item__actions">
+                <code>mc.tps.homes</code>
+                <a class="btn btn-primary btn-sm" href="#join">进服方式</a>
+                <a class="btn btn-ghost btn-sm" href="viewer/">投影预览</a>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+       * 4. 服务器状态（3 条线路，3 张卡）—— js/site/status-cards.js
+       * 卡片结构照抄模块的产出（__head / __metrics / __foot），
+       * data-status 一律 unknown：没有数据时不能假装一切正常。
+       * ================================================================== -->
+    <section class="site-section site-section--alt" id="status" aria-labelledby="status-title">
+      <div class="site-inner">
+        <div class="section-head">
+          <span class="section-eyebrow">服务器状态</span>
+          <h2 class="section-title" id="status-title">现在的状态，一目了然</h2>
+          <p class="section-desc">
+            每 30 秒刷新一次。需要 90 天可用率曲线与历史事件，请到
+            <a href="/status/" data-status-link target="_blank" rel="noopener noreferrer">状态页<span class="sr-only">（在新窗口打开）</span></a>。
+          </p>
+        </div>
+
+        <div class="status-cards" id="status-cards" data-role="status-cards">
+          <article class="status-card card-hover" data-status="unknown" data-component="mc-cn2">
+            <div class="status-card__head">
+              <h3 class="status-card__title">美国 CN2 GIA</h3>
+              <span class="status-card__badge" data-status="unknown">加载中</span>
+            </div>
+            <ul class="status-card__metrics">
+              <li class="status-metric"><span class="status-metric__label">类型</span><span class="status-metric__value">Java</span></li>
+              <li class="status-metric"><span class="status-metric__label">延迟</span><span class="status-metric__value">—</span></li>
+              <li class="status-metric"><span class="status-metric__label">版本</span><span class="status-metric__value">—</span></li>
+              <li class="status-metric"><span class="status-metric__label">在线玩家</span><span class="status-metric__value">—</span></li>
+            </ul>
+            <div class="status-card__foot">
+              <time class="status-card__time">正在获取…</time>
+              <span class="status-card__action">
+                <a class="status-card__link" href="/status/" data-status-link target="_blank" rel="noopener noreferrer">查看详情</a>
+              </span>
+            </div>
+          </article>
+
+          <article class="status-card card-hover" data-status="unknown" data-component="mc-edge">
+            <div class="status-card__head">
+              <h3 class="status-card__title">移动线路</h3>
+              <span class="status-card__badge" data-status="unknown">加载中</span>
+            </div>
+            <ul class="status-card__metrics">
+              <li class="status-metric"><span class="status-metric__label">类型</span><span class="status-metric__value">Java</span></li>
+              <li class="status-metric"><span class="status-metric__label">延迟</span><span class="status-metric__value">—</span></li>
+              <li class="status-metric"><span class="status-metric__label">版本</span><span class="status-metric__value">—</span></li>
+              <li class="status-metric"><span class="status-metric__label">在线玩家</span><span class="status-metric__value">—</span></li>
+            </ul>
+            <div class="status-card__foot">
+              <time class="status-card__time">正在获取…</time>
+              <span class="status-card__action">
+                <a class="status-card__link" href="/status/" data-status-link target="_blank" rel="noopener noreferrer">查看详情</a>
+              </span>
+            </div>
+          </article>
+
+          <article class="status-card card-hover" data-status="unknown" data-component="mc-jd">
+            <div class="status-card__head">
+              <h3 class="status-card__title">京东云 BGP</h3>
+              <span class="status-card__badge" data-status="unknown">加载中</span>
+            </div>
+            <ul class="status-card__metrics">
+              <li class="status-metric"><span class="status-metric__label">类型</span><span class="status-metric__value">Java</span></li>
+              <li class="status-metric"><span class="status-metric__label">延迟</span><span class="status-metric__value">—</span></li>
+              <li class="status-metric"><span class="status-metric__label">版本</span><span class="status-metric__value">—</span></li>
+              <li class="status-metric"><span class="status-metric__label">在线玩家</span><span class="status-metric__value">—</span></li>
+            </ul>
+            <div class="status-card__foot">
+              <time class="status-card__time">正在获取…</time>
+              <span class="status-card__action">
+                <a class="status-card__link" href="/status/" data-status-link target="_blank" rel="noopener noreferrer">查看详情</a>
+              </span>
+            </div>
+          </article>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+       * 5. 管理组 —— js/site/team.js
+       * 容器必须是 <ul>：模块产出的卡片是 <li class="team-card">，语义刚好对上
+       * ================================================================== -->
+    <section class="site-section" id="team" aria-labelledby="team-title">
+      <div class="site-inner">
+        <div class="section-head">
+          <span class="section-eyebrow">管理组</span>
+          <h2 class="section-title" id="team-title">背后修服的那群人</h2>
+          <p class="section-desc">
+            有问题在群里喊一声就能找到人。管理组不参与竞争性玩法，也不出借管理权限。本站由
+            <a href="https://tlstudio.top/" target="_blank" rel="noopener noreferrer">TLSTUDIO<span class="sr-only">（在新窗口打开）</span></a>
+            提供合作支持。
+          </p>
+        </div>
+
+        <ul class="team-grid" data-role="team" aria-label="管理组成员">
+          <li class="team-card" data-member-id="owner">
+            <span class="team-card__avatar" aria-hidden="true">
+              <img src="https://github.com/OCE-MTXF.png?size=200" alt="" width="140" height="140" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+            </span>
+            <h3 class="team-card__name">OCE_MTXF</h3>
+            <p class="team-card__role">服主</p>
+            <p class="team-card__bio">星河 NEWWORK 服主，负责服务器运营、硬件维护与线路接入，也管着那一堆插件配置。</p>
+          </li>
+          <li class="team-card" data-member-id="tl-tzr">
+            <span class="team-card__avatar" aria-hidden="true">
+              <img src="/assets/img/team-tzr.webp" alt="" width="140" height="140" loading="lazy" decoding="async">
+            </span>
+            <h3 class="team-card__name">TL tzr</h3>
+            <p class="team-card__role">TLSTUDIO · 合作</p>
+            <p class="team-card__bio">TLSTUDIO 合作成员，参与本服的基础设施与技术支持。</p>
+          </li>
+          <li class="team-card" data-member-id="tl-ljr">
+            <span class="team-card__avatar" aria-hidden="true">
+              <img src="/assets/img/team-ljr.webp" alt="" width="140" height="140" loading="lazy" decoding="async">
+            </span>
+            <h3 class="team-card__name">TL ljr</h3>
+            <p class="team-card__role">TLSTUDIO · 合作</p>
+            <p class="team-card__bio">TLSTUDIO 合作成员，参与本服的内容与社区建设。</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+       * 6. 玩家作品 —— js/site/gallery.js
+       * 网格由模块填（没有就建一个），灯箱也由模块创建并挂到 body 末尾，这里只留容器。
+       * ================================================================== -->
+    <section class="site-section site-section--alt" id="gallery" data-role="gallery" aria-labelledby="gallery-title">
+      <div class="site-inner">
+        <div class="section-head">
+          <span class="section-eyebrow">玩家作品</span>
+          <h2 class="section-title" id="gallery-title">社区里的方块美学</h2>
+          <p class="section-desc">来自玩家的建筑与红石作品。点击任意一张放大查看，支持键盘方向键与手势滑动。</p>
+        </div>
+
+        <div class="gallery-grid gallery-grid--uniform" data-role="gallery-grid"></div>
+
+        <noscript>
+          <p class="text-center text-muted">作品墙依赖 JavaScript 加载，启用后刷新本页即可查看。</p>
+        </noscript>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+       * 7. 加入我们 —— js/site/join.js
+       * 模块会清空 .site-inner 再放两张卡（QQ 群 + 服务器地址/外置登录），
+       * 下面的静态版本只是无 JS 时的兜底。
+       * ================================================================== -->
+    <section class="join-section" id="join" data-role="join" aria-labelledby="join-title">
+      <div class="site-inner">
+        <div class="join-card" data-card="qq">
+          <div class="join-card__body">
+            <span class="join-card__eyebrow">加入我们</span>
+            <h2 class="join-card__title">先进群，再进服</h2>
+            <p class="join-card__desc">
+              服务器使用外置登录，注册需要邀请码——进群找管理员领。
+              群内还会发布活动预告、版本更新与维护通知。
+            </p>
+            <div class="join-card__actions">
+              <a class="btn btn-primary" href="#join" data-fallback-group="1130934610">
+                加入 QQ 群（1130934610）<span class="sr-only">（QQ 群号 1130934610）</span>
+              </a>
+            </div>
+          </div>
+        </div>
+        <div class="join-card" data-card="server">
+          <div class="join-card__body">
+            <span class="join-card__eyebrow">加入服务器</span>
+            <h2 class="join-card__title" id="join-title">使用 <code>mc.tps.homes</code> 进服</h2>
+            <p class="join-card__desc">生存服和创造服共用这个地址。在 Minecraft Java 版的「多人游戏 → 添加服务器」中原样填写，不用另加端口。</p>
+            <div class="join-card__actions">
+              <a class="btn btn-primary" href="https://skin.tlstudio.top/" target="_blank" rel="noopener noreferrer">打开皮肤站</a>
+            </div>
+            <p class="join-card__hint">外置登录地址：<code>https://skin.tlstudio.top/api/yggdrasil</code></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =====================================================================
+     * 页脚：品牌 + 快速导航 + 友情链接 + 联系方式 + 版权 + 合规声明
+     * js/site/footer.js 会用同一套类名整体重建（含状态胶囊、法律弹层入口、年份自动更新），
+     * 这里的静态版本供无 JS 与搜索引擎使用；所有链接都指向真实存在的页面或外部站点。
+     * ================================================================== -->
+  <footer class="site-footer" data-role="site-footer">
+    <div class="site-footer__inner">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a class="footer-brand__head" href="index.html">
+            <img class="footer-brand__logo" src="assets/img/logo.png" data-img="logo" alt=""
+                 width="34" height="34" loading="lazy" decoding="async">
+            <span>星河 NEWWORK</span>
+          </a>
+          <p class="footer-brand__desc">一个由玩家共同维护的 Minecraft 服务器：Java 版外置登录、在线投影预览与实时状态监测。</p>
+          <ul class="footer-socials" aria-label="社交平台">
+            <li>
+              <a class="footer-social" href="#join" target="_blank" rel="noopener noreferrer"
+                 aria-label="QQ 群" title="QQ 群">
+                <span data-icon="message-circle" data-icon-size="17" aria-hidden="true"></span>
+              </a>
+            </li>
+            <li>
+              <a class="footer-social" href="https://space.bilibili.com/3493274618694180" target="_blank" rel="noopener noreferrer"
+                 aria-label="哔哩哔哩" title="哔哩哔哩">
+                <span data-icon="play" data-icon-size="17" aria-hidden="true"></span>
+              </a>
+            </li>
+            <li>
+              <a class="footer-social" href="https://v.douyin.com/pydYSAYXvbY/" target="_blank" rel="noopener noreferrer"
+                 aria-label="抖音" title="抖音">
+                <span data-icon="video" data-icon-size="17" aria-hidden="true"></span>
+              </a>
+            </li>
+            <li>
+              <a class="footer-social" href="https://github.com/OCE-MTXF" target="_blank" rel="noopener noreferrer"
+                 aria-label="GitHub" title="GitHub">
+                <span data-icon="git-branch" data-icon-size="17" aria-hidden="true"></span>
+              </a>
+            </li>
+          </ul>
+          <a class="footer-status" href="/status/" data-status-link data-role="footer-status" data-status="unknown">
+            <span class="footer-status__dot" aria-hidden="true"></span>
+            <span data-role="footer-status-text">查看服务状态</span>
+          </a>
+        </div>
+
+        <nav class="footer-col" aria-labelledby="footer-nav-title">
+          <h2 class="footer-col__title" id="footer-nav-title">快速导航</h2>
+          <ul class="footer-links">
+            <li><a href="index.html">首页</a></li>
+            <li><a href="#features">服务器特色</a></li>
+            <li><a href="#servers">服务器介绍</a></li>
+            <li><a href="#status">服务器状态</a></li>
+            <li><a href="#team">管理组</a></li>
+            <li><a href="#gallery">玩家作品</a></li>
+            <li><a href="#join">加入我们</a></li>
+          </ul>
+        </nav>
+
+        <nav class="footer-col" aria-labelledby="footer-friends-title">
+          <h2 class="footer-col__title" id="footer-friends-title">友情链接</h2>
+          <ul class="footer-links">
+            <li>
+              <a href="https://skin.tlstudio.top/" target="_blank" rel="noopener noreferrer">
+                皮肤站<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://tlstudio.top/" target="_blank" rel="noopener noreferrer">
+                合作 · TLSTUDIO<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="/status/" data-status-link target="_blank" rel="noopener noreferrer">
+                状态中心<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li><a href="viewer/">投影预览</a></li>
+            <li>
+              <a href="https://www.minecraft.net/zh-hans" target="_blank" rel="noopener noreferrer">
+                Minecraft 官网<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+
+        <nav class="footer-col" aria-labelledby="footer-contact-title">
+          <h2 class="footer-col__title" id="footer-contact-title">联系方式</h2>
+          <ul class="footer-links">
+            <li>
+              <a href="#join" target="_blank" rel="noopener noreferrer">
+                1 群（主群）<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="#join" target="_blank" rel="noopener noreferrer">
+                2 群（二群）<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://space.bilibili.com/3493274618694180" target="_blank" rel="noopener noreferrer">
+                哔哩哔哩<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/OCE-MTXF" target="_blank" rel="noopener noreferrer">
+                GitHub<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li><a href="user/">用户中心</a></li>
+          </ul>
+        </nav>
+      </div>
+
+      <div class="footer-bottom">
+        <!-- 年份由 footer.js 自动更新（含跨年定时器）；这里写静态值只为无 JS 时不留空 -->
+        <p class="footer-copy">© <span data-role="footer-year">2026</span> 星河 NEWWORK · 保留所有权利</p>
+        <ul class="footer-legal" aria-label="法律信息">
+          <li><a href="#top">回到顶部</a></li>
+        </ul>
+        <p class="footer-compliance">
+          <span data-icon="shield" data-icon-size="14" aria-hidden="true"></span>
+          <span><span data-compliance>本站尚未填写备案信息。</span></span>
+        </p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 唯一的入口：其余区块模块由 app.js 动态 import，缺文件只少一块内容，不会让整页挂掉 -->
+  <script type="module" src="js/site/app.js"></script>
 </body>
 </html>

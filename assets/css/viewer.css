@@ -1,0 +1,2107 @@
+/* ============================================================================
+ * @file    web/assets/css/viewer.css
+ * @module  投影预览页（viewer）
+ * @depends assets/css/tokens.css
+ *
+ * 取色规则：本文件不出现任何颜色字面量，一律 var(--token)；
+ *           需要半透明时用 color-mix(in srgb, var(--token) N%, transparent)。
+ *
+ * ── 布局契约（viewer/index.html 期望结构） ───────────────────────────────────
+ *   <div class="viewer-shell">
+ *     <aside class="viewer-toolbar">…</aside>      左栏 260px
+ *     <div class="viewer-canvas-wrap">…</div>      中间自适应（画布 / HUD / 空状态）
+ *     <aside class="viewer-info">…</aside>         右栏 300px
+ *   </div>
+ *   HTML 若改用 .viewer-panel--left / .viewer-panel--right / .viewer-inspector，
+ *   或只写裸 <aside>，本文件均有兜底规则（§2 结构兜底），无需改 HTML。
+ *
+ * ── JS 侧驱动视觉的自定义属性（写在元素 style 上即可，全部带默认值） ───────
+ *   --progress    0–100    加载环（conic-gradient）、线性进度条
+ *   --from/--to   0–100    层范围滑块：选区左端 / 右端
+ *   --bubble-x    0–100    层范围数值气泡的水平位置
+ *   --ratio       0–100    方块占比条宽度
+ *   --swatch      <color>  方块色块颜色（运行时由调色板注入，非本文件字面量）
+ *   --bar-height  百分比   柱状图柱高（也接受 --h，或直接写 inline height）
+ *   --tip-x       0–100    柱状图提示气泡的水平位置
+ * ========================================================================== */
+
+/* ============================================================================
+ * §1 局部令牌 —— 只在 viewer 内生效，随 html[data-theme] 翻转
+ * ========================================================================== */
+.viewer-shell {
+  /* 三栏尺寸：与 .viewer-shell 的 grid-template-columns 共用，改一处即可 */
+  --viewer-left-w: 260px;
+  --viewer-right-w: 300px;
+
+  /* 画布：深色底 + 网格线 + 中心光晕 */
+  --viewer-canvas-bg: var(--gray-950);
+  --viewer-grid-size: 32px;
+  --viewer-grid-line: color-mix(in srgb, var(--brand-400) 20%, transparent);
+  --viewer-canvas-glow: color-mix(in srgb, var(--brand-600) 14%, transparent);
+
+  /* 交互态 */
+  --viewer-hover-bg: var(--surface-hover);
+  --viewer-active-bg: var(--brand-50);
+  --viewer-active-fg: var(--brand-700);
+  --viewer-active-border: var(--brand-200);
+  --viewer-tint: color-mix(in srgb, var(--brand-500) 10%, transparent);
+  --viewer-tint-strong: color-mix(in srgb, var(--brand-500) 18%, transparent);
+
+  /* 面板与浮层 */
+  --viewer-panel-bg: var(--surface-card);
+  --viewer-panel-solid: var(--bg-elevated);
+  --viewer-scrim: var(--bg-overlay);
+  --viewer-hud-bg: color-mix(in srgb, var(--gray-950) 72%, transparent);
+  --viewer-hud-fg: var(--gray-100);
+  --viewer-bubble-bg: var(--gray-900);
+  --viewer-bubble-fg: var(--gray-50);
+
+  /* 进度 / 图表轨道 */
+  --viewer-ring-track: var(--bg-muted);
+  --viewer-bar: var(--brand-500);
+  --viewer-bar-hover: var(--brand-600);
+
+  /* 错误态（深色模式下 danger-50 太亮，单独翻转） */
+  --viewer-error-bg: var(--danger-50);
+  --viewer-error-border: color-mix(in srgb, var(--danger-500) 32%, transparent);
+  --viewer-error-fg: var(--danger-700);
+  --viewer-error-icon-bg: color-mix(in srgb, var(--danger-500) 14%, transparent);
+}
+
+html[data-theme="dark"] .viewer-shell {
+  --viewer-active-bg: color-mix(in srgb, var(--brand-500) 20%, transparent);
+  --viewer-active-fg: var(--brand-200);
+  --viewer-active-border: color-mix(in srgb, var(--brand-400) 42%, transparent);
+  --viewer-error-bg: color-mix(in srgb, var(--danger-500) 14%, transparent);
+  --viewer-error-fg: var(--danger-500);
+  --viewer-ring-track: var(--gray-800);
+  --viewer-bubble-bg: var(--gray-800);
+  --viewer-bubble-fg: var(--text-strong);
+}
+
+/* ============================================================================
+ * §2 页面容器 + 三栏外壳
+ * ========================================================================== */
+
+/* 页面级包裹（viewer 页可选；shell 直接贴视口时不用它） */
+.viewer-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.viewer-page__body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.viewer-shell {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--viewer-left-w) minmax(0, 1fr) var(--viewer-right-w);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;                /* 让 z-index 不逸出到站点导航层 */
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: var(--lh-snug);
+}
+
+/* 站点有吸顶导航时用：把高度让出来 */
+.viewer-shell--below-nav {
+  height: calc(100dvh - var(--nav-h));
+}
+
+/* 内嵌在普通文档流里（非整屏）时用 */
+.viewer-shell--auto {
+  height: auto;
+  min-height: 70dvh;
+}
+
+/* 画布在中间，其余两侧由命名类或文档顺序决定（见下方兜底） */
+.viewer-shell > .viewer-canvas-wrap {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+/* ---- 命名放置：左栏 ---- */
+.viewer-shell > .viewer-toolbar,
+.viewer-shell > .viewer-panel--left {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+/* ---- 命名放置：右栏 ---- */
+.viewer-shell > .viewer-info,
+.viewer-shell > .viewer-inspector,
+.viewer-shell > .viewer-panel--right {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+/* ---- 结构兜底：HTML 未使用上面的类名时，按文档顺序推断 ----
+ * 只取首/末子元素，并排除浮层；最后一个若不是第一个（即确实是三栏结构）才放右栏，
+ * 这样两栏（工具栏 + 画布）也不会把画布以外的元素丢到右边。 */
+.viewer-shell > :first-child:not(.viewer-canvas-wrap):not(.viewer-hud):not(.viewer-loading):not(.viewer-error):not(.viewer-scrim):not(.viewer-drawer-toggle) {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.viewer-shell > :last-child:not(:first-child):not(.viewer-canvas-wrap):not(.viewer-hud):not(.viewer-loading):not(.viewer-error):not(.viewer-scrim):not(.viewer-drawer-toggle) {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+/* ============================================================================
+ * §3 侧栏面板（左右通用）
+ * ========================================================================== */
+.viewer-panel,
+.viewer-shell > .viewer-toolbar,
+.viewer-shell > .viewer-info,
+.viewer-shell > .viewer-inspector,
+.viewer-shell > .viewer-panel--left,
+.viewer-shell > .viewer-panel--right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--viewer-panel-bg);
+  overflow: hidden;
+}
+
+.viewer-shell > .viewer-toolbar,
+.viewer-shell > .viewer-panel--left {
+  border-right: 1px solid var(--border);
+}
+
+.viewer-shell > .viewer-info,
+.viewer-shell > .viewer-inspector,
+.viewer-shell > .viewer-panel--right {
+  border-left: 1px solid var(--border);
+}
+
+/* 面板头 / 体 / 脚 —— 也接受 .panel-head / .panel-body 这类简写 */
+.viewer-panel__head,
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex: 0 0 auto;
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-wide);
+  color: var(--text-muted);
+}
+
+.viewer-panel__head-title,
+.panel-head__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.viewer-panel__body,
+.panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--sp-3) var(--sp-4) var(--sp-6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.viewer-panel__body::-webkit-scrollbar,
+.viewer-toolbar::-webkit-scrollbar,
+.viewer-info::-webkit-scrollbar,
+.viewer-inspector::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.viewer-panel__body::-webkit-scrollbar-thumb,
+.viewer-toolbar::-webkit-scrollbar-thumb,
+.viewer-info::-webkit-scrollbar-thumb,
+.viewer-inspector::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-pill);
+  background-clip: content-box;
+  background-color: var(--border-strong);
+}
+
+.viewer-panel__body::-webkit-scrollbar-track,
+.viewer-toolbar::-webkit-scrollbar-track,
+.viewer-info::-webkit-scrollbar-track,
+.viewer-inspector::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.viewer-panel__foot,
+.panel-foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+}
+
+/* 面板内的分组小节 */
+.viewer-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-block: var(--sp-3);
+}
+
+.viewer-section + .viewer-section {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.viewer-section__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-wide);
+  color: var(--text-muted);
+}
+
+.viewer-section__hint {
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-normal);
+  color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 键值信息（文件名 / 尺寸 / 作者 / 版本） */
+.viewer-meta {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+  font-size: var(--fs-xs);
+}
+
+.viewer-meta__key {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.viewer-meta__value {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-meta__value--mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+/* 指标小卡片（方块数 / 尺寸 / 层数） */
+.viewer-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: var(--sp-2);
+}
+
+.viewer-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
+.viewer-stat__label {
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+}
+
+.viewer-stat__value {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--lh-tight);
+}
+
+.viewer-stat__unit {
+  margin-inline-start: 2px;
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-normal);
+  color: var(--text-muted);
+}
+
+/* 徽章 / 分隔线 / 空状态 / 视觉隐藏 —— 都加 viewer- 前缀，避免与 components.css 撞名 */
+.viewer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px var(--sp-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-muted);
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.viewer-badge--brand {
+  border-color: var(--viewer-active-border);
+  background: var(--viewer-active-bg);
+  color: var(--viewer-active-fg);
+}
+
+.viewer-divider {
+  height: 1px;
+  margin-block: var(--sp-2);
+  border: 0;
+  background: var(--border-subtle);
+}
+
+.viewer-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: var(--sp-8) var(--sp-4);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.viewer-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-circle);
+  background: var(--bg-muted);
+  color: var(--text-subtle);
+}
+
+.viewer-empty__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.viewer-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 键盘快捷键提示（kbd 标签） */
+.viewer-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-muted);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  line-height: 1.4;
+}
+
+/* ============================================================================
+ * §4 画布区
+ * ========================================================================== */
+.viewer-canvas-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--viewer-canvas-bg);
+  /* 网格 + 中心光晕；color-mix 不支持时只剩纯色底，不影响可用性 */
+  background-image:
+    linear-gradient(to right, var(--viewer-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--viewer-grid-line) 1px, transparent 1px),
+    radial-gradient(circle at 50% 42%, var(--viewer-canvas-glow), transparent 68%);
+  background-size: var(--viewer-grid-size) var(--viewer-grid-size),
+                   var(--viewer-grid-size) var(--viewer-grid-size),
+                   100% 100%;
+  background-position: center center;
+  /* 手势交给 three.js / OrbitControls 自己处理，避免浏览器抢滚动 */
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+/* 画布元素本身：默认按容器居中，JS 若设成 100% 则自然铺满 */
+.viewer-canvas-wrap > canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  outline: none;
+  touch-action: none;
+}
+
+/* 拖拽中（OrbitControls 按下）：抓手光标 + 去掉网格光晕的抢眼度 */
+.viewer-canvas-wrap.is-dragging {
+  cursor: grabbing;
+}
+
+/* 文件拖到画布上：内描边高亮 */
+.viewer-canvas-wrap.is-dragover {
+  cursor: copy;
+}
+
+.viewer-canvas-wrap.is-dragover::after {
+  content: "";
+  position: absolute;
+  inset: var(--sp-3);
+  border: 2px dashed var(--brand-500);
+  border-radius: var(--radius-lg);
+  background: var(--viewer-tint);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 画布角标（视角名 / 坐标 / 选中提示），贴左下角 */
+.viewer-canvas-tag {
+  position: absolute;
+  left: var(--sp-3);
+  bottom: var(--sp-3);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: calc(100% - var(--sp-6));
+  padding: 4px var(--sp-2);
+  border-radius: var(--radius-sm);
+  background: var(--viewer-hud-bg);
+  color: var(--viewer-hud-fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+/* ============================================================================
+ * §5 HUD —— 右上角 FPS / 方块数 / 内存
+ * ========================================================================== */
+.viewer-hud {
+  position: absolute;
+  top: var(--sp-3);
+  right: var(--sp-3);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: calc(100% - var(--sp-6));
+  pointer-events: none;      /* 不挡轨道拖拽；只读展示 */
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.viewer-hud--row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.viewer-hud__item,
+.viewer-hud__row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: var(--gray-900);              /* color-mix 不支持时的回退 */
+  background: var(--viewer-hud-bg);
+  color: var(--viewer-hud-fg);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+}
+
+.viewer-hud__label {
+  color: var(--gray-400);
+  font-family: var(--font-sans);
+  font-size: var(--fs-2xs);
+}
+
+.viewer-hud__value {
+  font-weight: var(--fw-semibold);
+}
+
+.viewer-hud__item svg {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+}
+
+/* 帧率分档：低帧时给用户一个可感知的信号（不依赖颜色也能靠数值判断） */
+.viewer-hud__item[data-level="warn"] {
+  color: var(--accent-300);
+}
+
+.viewer-hud__item[data-level="bad"] {
+  color: var(--danger-500);
+}
+
+/* ============================================================================
+ * §6 拖拽上传区
+ * ========================================================================== */
+.dropzone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  min-height: 220px;
+  padding: var(--sp-8) var(--sp-6);
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--dur-base) var(--ease-out),
+              background-color var(--dur-base) var(--ease-out),
+              box-shadow var(--dur-base) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out);
+}
+
+.dropzone:hover {
+  border-color: var(--brand-400);
+  background: var(--surface-hover);
+}
+
+.dropzone:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 3px;
+  border-color: var(--brand-500);
+}
+
+.dropzone:active {
+  transform: scale(0.995);
+}
+
+/* dragover 高亮：JS 加 .is-dragover 或 data-dragover="true" 均可 */
+.dropzone.is-dragover,
+.dropzone[data-dragover="true"] {
+  border-color: var(--brand-500);
+  border-style: solid;
+  background: var(--viewer-tint-strong);
+  box-shadow: var(--shadow-focus);
+  color: var(--text);
+}
+
+/* 正在解析 / 超限 / 禁用 */
+.dropzone.is-busy,
+.dropzone[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.85;
+}
+
+.dropzone.is-disabled,
+.dropzone[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.55;
+  border-color: var(--border);
+  background: var(--bg-muted);
+}
+
+.dropzone.is-disabled:hover,
+.dropzone[aria-disabled="true"]:hover {
+  border-color: var(--border);
+  background: var(--bg-muted);
+}
+
+.dropzone__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background: var(--viewer-active-bg);
+  color: var(--viewer-active-fg);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.dropzone.is-dragover .dropzone__icon,
+.dropzone[data-dragover="true"] .dropzone__icon {
+  transform: translateY(-2px) scale(1.06);
+}
+
+.dropzone__icon svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dropzone__title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+.dropzone__hint {
+  margin: 0;
+  max-width: 42ch;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-base);
+  color: var(--text-muted);
+}
+
+.dropzone__formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dropzone__format {
+  padding: 1px var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.dropzone__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  justify-content: center;
+}
+
+/* 原生 file input 视觉隐藏但仍可聚焦（用 label / 按钮触发） */
+.dropzone input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 作为画布上的空状态浮层时：居中卡片，不占满整块画布 */
+.viewer-canvas-wrap > .dropzone {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  width: min(520px, calc(100% - var(--sp-8)));
+  max-height: calc(100% - var(--sp-8));
+  overflow: auto;
+  /* 画布禁用了手势与选择，浮层里要还回来，否则卡片滚不动、文案选不中 */
+  touch-action: auto;
+  user-select: text;
+  background: var(--bg-elevated);
+  background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-3);
+}
+
+.viewer-canvas-wrap > .dropzone:active {
+  transform: translate(-50%, -50%) scale(0.995);
+}
+
+/* 整块画布都可投放时的虚线提示（不显示卡片，只在拖拽时出现） */
+.viewer-dropveil {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--brand-400);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--gray-950) 62%, transparent);
+  color: var(--text-inverse);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  pointer-events: none;
+}
+
+/* ============================================================================
+ * §7 工具栏（左栏按钮组）
+ * ========================================================================== */
+.viewer-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.tool-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tool-group + .tool-group {
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tool-group__title {
+  margin: 0 0 var(--sp-1);
+  padding-inline: var(--sp-2);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-wide);
+  color: var(--text-subtle);
+}
+
+.tool-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 36px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+
+.tool-btn:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--viewer-hover-bg);
+  color: var(--text);
+}
+
+.tool-btn:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(0.5px);
+}
+
+/* 左栏工具按钮走纵向；窄屏底部抽屉里被 §14 改回横排（同优先级，靠后覆盖） */
+.viewer-shell > .viewer-toolbar .tool-btn {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: 52px;
+  min-height: 52px;
+  padding: var(--sp-1) 2px;
+  font-size: var(--fs-2xs);
+  text-align: center;
+}
+
+.viewer-shell > .viewer-toolbar .tool-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 纵向排列时文字允许折一行，超长再截断 */
+.viewer-shell > .viewer-toolbar .tool-btn__label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+
+.viewer-shell > .viewer-toolbar .tool-btn__kbd,
+.viewer-shell > .viewer-toolbar .tool-btn__hint {
+  display: none;               /* 52px 见方放不下快捷键，留给 title 提示 */
+}
+
+.tool-btn:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+
+/* 选中态：aria-pressed / aria-checked / .is-active 都认 */
+.tool-btn.is-active,
+.tool-btn[aria-pressed="true"],
+.tool-btn[aria-checked="true"] {
+  border-color: var(--viewer-active-border);
+  background: var(--viewer-active-bg);
+  color: var(--viewer-active-fg);
+  font-weight: var(--fw-medium);
+}
+
+.tool-btn:disabled,
+.tool-btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tool-btn svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool-btn__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-btn__hint,
+.tool-btn__kbd {
+  flex: 0 0 auto;
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+/* 纯图标按钮（视口快捷键条） */
+.tool-btn--icon {
+  justify-content: center;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+
+.tool-btn--ghost {
+  background: transparent;
+  border-color: var(--border);
+}
+
+.tool-btn--danger {
+  color: var(--danger-600);
+}
+
+.tool-btn--danger:hover:not(:disabled) {
+  background: var(--danger-50);
+  color: var(--danger-700);
+}
+
+html[data-theme="dark"] .tool-btn--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger-500) 18%, transparent);
+  color: var(--danger-500);
+}
+
+/* 水平排列的工具条（画布上方浮动按钮组） */
+.viewer-toolbar--row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+}
+
+.viewer-toolbar--row .tool-group {
+  flex-direction: row;
+  align-items: center;
+}
+
+.viewer-toolbar--row .tool-group + .tool-group {
+  padding-top: 0;
+  padding-inline-start: var(--sp-2);
+  border-top: 0;
+  border-inline-start: 1px solid var(--border-subtle);
+}
+
+.viewer-toolbar--row .tool-btn {
+  flex-direction: row;
+  justify-content: center;
+  width: auto;
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-sm);
+  text-align: start;
+}
+
+.viewer-toolbar--row .tool-btn__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ============================================================================
+ * §8 层范围双滑块
+ * ========================================================================== */
+.layer-slider {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0 var(--sp-1);
+  min-width: 0;
+}
+
+.layer-slider__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.layer-slider__value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* 滑轨容器：两条 range 叠在同一几何上，拇指各自可点 */
+.layer-slider__control {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.layer-slider__track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 6px;
+  transform: translateY(-50%);
+  border-radius: var(--radius-pill);
+  background: var(--bg-muted);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--gray-950) 12%, transparent);
+}
+
+/* 选中区间：JS 写 --from / --to（0–100） */
+.layer-slider__fill {
+  position: absolute;
+  top: 50%;
+  height: 6px;
+  transform: translateY(-50%);
+  left: calc(var(--from, 0) * 1%);
+  right: calc(100% - var(--to, 100) * 1%);
+  border-radius: var(--radius-pill);
+  background: var(--brand-500);
+}
+
+.layer-slider__range {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  /* 双滑块的标准做法：输入框去掉原生外观，只让拇指接收指针事件 */
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.layer-slider__range:focus-visible {
+  outline: none;
+  z-index: 4;                /* 聚焦时抬到最上层，拇指不被另一个盖住 */
+}
+
+/* 原生轨道透明，只保留几何高度：拇指的 margin-top 依赖它才能压在自绘滑轨上 */
+.layer-slider__range::-webkit-slider-runnable-track {
+  height: 6px;
+  background: transparent;
+  border: 0;
+}
+
+.layer-slider__range::-moz-range-track {
+  height: 6px;
+  background: transparent;
+  border: 0;
+}
+
+.layer-slider__range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: auto;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border: 2px solid var(--brand-600);
+  border-radius: var(--radius-circle);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-1);
+  cursor: grab;
+  transition: box-shadow var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out);
+}
+
+.layer-slider__range::-moz-range-thumb {
+  pointer-events: auto;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--brand-600);
+  border-radius: var(--radius-circle);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-1);
+  cursor: grab;
+}
+
+.layer-slider__range:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.06);
+}
+
+.layer-slider__range:active::-moz-range-thumb {
+  cursor: grabbing;
+}
+
+.layer-slider__range:focus-visible::-webkit-slider-thumb {
+  box-shadow: var(--shadow-focus);
+  border-color: var(--brand-700);
+}
+
+.layer-slider__range:focus-visible::-moz-range-thumb {
+  box-shadow: var(--shadow-focus);
+  border-color: var(--brand-700);
+}
+
+/* 手柄重叠时（两端贴在一起）让「起点」在下、「终点」在上，保证都能点到 */
+.layer-slider__range[data-handle="from"] {
+  z-index: 3;
+}
+
+.layer-slider__range[data-handle="to"] {
+  z-index: 2;
+}
+
+/* 数值气泡：JS 写 --bubble-x（0–100），跟随对应手柄 */
+.layer-slider__bubble {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: calc(var(--bubble-x, 50) * 1%);
+  transform: translateX(-50%);
+  padding: 2px var(--sp-2);
+  border-radius: var(--radius-xs);
+  background: var(--viewer-bubble-bg);
+  color: var(--viewer-bubble-fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+  box-shadow: var(--shadow-1);
+}
+
+.layer-slider__bubble::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-inline-start: -4px;
+  border: 4px solid transparent;
+  border-top-color: var(--viewer-bubble-bg);
+}
+
+/* 两端极值的气泡别被裁掉 */
+.layer-slider__bubble--start {
+  transform: translateX(-8px);
+}
+
+.layer-slider__bubble--end {
+  transform: translateX(calc(-100% + 8px));
+}
+
+/* 刻度与说明 */
+.layer-slider__ticks {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-subtle);
+}
+
+.layer-slider__hint {
+  margin: 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-subtle);
+}
+
+/* ============================================================================
+ * §9 方块统计列表（色块 + 名称 + 数量 + 占比条）
+ * ========================================================================== */
+.block-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.block-stats__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2) var(--sp-1);
+  font-size: var(--fs-2xs);
+  color: var(--text-subtle);
+}
+
+.block-stat,
+.block-stats__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.block-stat:hover,
+.block-stats__row:hover {
+  background: var(--viewer-hover-bg);
+}
+
+/* 占比条：垫在文字底下的底色填充（JS 写 --ratio，0–100；或直接给 inline width 覆盖） */
+.block-stat__fill,
+.block-stat__bar,
+.block-stats__bar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: calc(var(--ratio, 0) * 1%);
+  max-width: 100%;
+  border-radius: inherit;
+  background: var(--viewer-tint);
+  pointer-events: none;
+}
+
+.block-stat__swatch,
+.block-stats__swatch {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background-color: var(--swatch, var(--gray-400));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gray-950) 18%, transparent);
+}
+
+.block-stat__name,
+.block-stats__name {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.block-stat__count,
+.block-stats__count {
+  position: relative;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.block-stat__pct,
+.block-stats__pct {
+  position: relative;
+  min-width: 40px;
+  text-align: end;
+  color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 悬浮时的高亮条（键盘聚焦同样生效） */
+.block-stat:focus-visible,
+.block-stats__row:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: -2px;
+}
+
+/* ============================================================================
+ * §10 每层方块数柱状图
+ * ========================================================================== */
+.layer-histogram {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.layer-histogram__chart {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 96px;
+  padding: var(--sp-1) 0 0;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+/* 横向参考线（25 / 50 / 75%） */
+.layer-histogram__chart::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to top, var(--border-subtle) 1px, transparent 1px);
+  background-size: 100% 25%;
+  opacity: 0.6;
+}
+
+.layer-histogram__bar {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 2px;
+  height: var(--bar-height, var(--h, 0%));
+  min-height: 1px;
+  border-radius: 2px 2px 0 0;
+  background: var(--viewer-bar);
+  cursor: pointer;
+  transition: height var(--dur-base) var(--ease-out),
+              background-color var(--dur-fast) var(--ease-out),
+              opacity var(--dur-fast) var(--ease-out);
+}
+
+.layer-histogram__bar:hover,
+.layer-histogram__bar.is-active {
+  background: var(--viewer-bar-hover);
+}
+
+.layer-histogram__bar:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 1px;
+}
+
+/* 被层范围滑块排除掉的层：保留形状但明显变淡 */
+.layer-histogram__bar.is-out-of-range {
+  opacity: 0.25;
+}
+
+.layer-histogram__bar.is-empty {
+  background: var(--border-strong);
+}
+
+/* 柱状图的悬浮/聚焦提示 */
+.layer-histogram__tip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: calc(var(--tip-x, 50) * 1%);
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 2px var(--sp-2);
+  border-radius: var(--radius-xs);
+  background: var(--viewer-bubble-bg);
+  color: var(--viewer-bubble-fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--shadow-1);
+}
+
+.layer-histogram__tip[hidden] {
+  display: none;
+}
+
+.layer-histogram__axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-subtle);
+}
+
+/* 用 canvas 自己画柱状图时（JS 侧绘制） */
+.layer-histogram canvas {
+  display: block;
+  width: 100%;
+  height: 96px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* ============================================================================
+ * §11 解析进度（环形 + 阶段文案）
+ * ========================================================================== */
+.viewer-loading {
+  display: grid;
+  place-items: center;
+  padding: var(--sp-6);
+  color: var(--text);
+}
+
+/* 直接挂在画布/外壳下时铺满并压暗背景；文案用 --text-strong，
+ * 这样浅色主题下深色遮罩上可读、深色主题下也成立 */
+.viewer-canvas-wrap > .viewer-loading,
+.viewer-shell > .viewer-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: var(--viewer-scrim);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  color: var(--text-strong);
+  touch-action: auto;
+}
+
+/* 内嵌在面板里用 */
+.viewer-loading--inline {
+  position: static;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: inherit;
+  padding: var(--sp-4) 0;
+}
+
+.viewer-loading__box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  max-width: min(360px, 100%);
+  text-align: center;
+}
+
+/* 浮层形态下给个实心卡片：遮罩上的文字才有稳定对比度 */
+.viewer-canvas-wrap > .viewer-loading .viewer-loading__box,
+.viewer-shell > .viewer-loading .viewer-loading__box {
+  width: min(360px, calc(100% - var(--sp-6)));
+  padding: var(--sp-6) var(--sp-5);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-3);
+}
+
+/* 内嵌形态不需要卡片 */
+.viewer-loading--inline .viewer-loading__box {
+  width: auto;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+}
+
+/* 环形进度：conic-gradient 用 --progress（0–100 的数字） */
+.viewer-loading__ring {
+  --size: 96px;
+  --thickness: 8px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  border-radius: var(--radius-circle);
+  background: conic-gradient(
+    var(--brand-500) calc(var(--progress, 0) * 1%),
+    var(--viewer-ring-track) 0
+  );
+}
+
+.viewer-loading__ring::before {
+  content: "";
+  position: absolute;
+  inset: var(--thickness);
+  border-radius: inherit;
+  background: var(--viewer-panel-solid);
+}
+
+.viewer-loading__percent {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+
+.viewer-loading__percent small {
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-normal);
+  color: var(--text-muted);
+}
+
+/* SVG 环形方案（circle 上加 pathLength="100"） */
+.viewer-loading__ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+
+.viewer-loading__ring circle {
+  fill: none;
+  stroke-width: 8;
+}
+
+.viewer-loading__ring .ring-track {
+  stroke: var(--viewer-ring-track);
+}
+
+.viewer-loading__ring .ring-value {
+  stroke: var(--brand-500);
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--progress, 0));
+  transition: stroke-dashoffset var(--dur-base) var(--ease-out);
+}
+
+/* 不确定进度：转圈 + 文案不变 */
+.viewer-loading.is-indeterminate .viewer-loading__ring {
+  background: conic-gradient(
+    var(--brand-500) 0 25%,
+    var(--viewer-ring-track) 25% 100%
+  );
+  animation: viewer-spin 1s linear infinite;
+}
+
+.viewer-loading__stage {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: inherit;
+}
+
+.viewer-loading__detail {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-base);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-loading--inline .viewer-loading__detail {
+  color: var(--text-muted);
+}
+
+/* 线性进度条（解析大文件时配合环形使用） */
+.viewer-loading__bar {
+  width: min(280px, 100%);
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--viewer-ring-track);
+  overflow: hidden;
+}
+
+.viewer-loading__bar-fill {
+  display: block;
+  width: calc(var(--progress, 0) * 1%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-500);
+  transition: width var(--dur-base) var(--ease-out);
+}
+
+.viewer-loading.is-indeterminate .viewer-loading__bar-fill {
+  width: 40%;
+  animation: viewer-slide 1.2s var(--ease-in-out) infinite;
+}
+
+.viewer-loading__cancel {
+  margin-top: var(--sp-1);
+}
+
+@keyframes viewer-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes viewer-slide {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+
+/* ============================================================================
+ * §12 错误态
+ * ========================================================================== */
+.viewer-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--viewer-error-border);
+  border-radius: var(--radius-md);
+  background: var(--viewer-error-bg);
+  color: var(--viewer-error-fg);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-base);
+}
+
+.viewer-error__icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-circle);
+  background: var(--viewer-error-icon-bg);
+  color: inherit;
+}
+
+.viewer-error__icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.viewer-error__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.viewer-error__title {
+  margin: 0 0 2px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: inherit;
+}
+
+.viewer-error__msg {
+  margin: 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.viewer-error__code {
+  display: inline-block;
+  margin-top: var(--sp-1);
+  padding: 1px var(--sp-2);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--danger-500) 12%, transparent);
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  word-break: break-all;
+}
+
+.viewer-error__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+/* 直接挂在画布上：居中卡片，压住画布但不遮挡整个页面 */
+.viewer-canvas-wrap > .viewer-error {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  width: min(520px, calc(100% - var(--sp-8)));
+  max-height: calc(100% - var(--sp-8));
+  overflow: auto;
+  touch-action: auto;
+  user-select: text;
+  box-shadow: var(--shadow-3);
+}
+
+/* 只有浮层错误卡片抖一下提醒；面板里的内联错误不位移 */
+.viewer-canvas-wrap > .viewer-error[role="alert"] {
+  animation: viewer-shake var(--dur-slow) var(--ease-out) 1;
+}
+
+@keyframes viewer-shake {
+  0%, 100% { transform: translate(-50%, -50%); }
+  20%      { transform: translate(calc(-50% - 3px), -50%); }
+  60%      { transform: translate(calc(-50% + 3px), -50%); }
+}
+
+/* ============================================================================
+ * §13 抽屉 / 遮罩（<1024 的三栏折叠）
+ * ========================================================================== */
+.viewer-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-overlay) - 1);
+  display: block;
+  border: 0;
+  padding: 0;
+  background: var(--viewer-scrim);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-base) var(--ease-out),
+              visibility var(--dur-base) var(--ease-out);
+  cursor: pointer;
+}
+
+.viewer-scrim.is-open,
+.viewer-scrim[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* 移动端的抽屉开关（44px 触摸目标） */
+.viewer-drawer-toggle {
+  position: fixed;
+  bottom: var(--sp-4);
+  z-index: var(--z-sticky);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  box-shadow: var(--shadow-2);
+  cursor: pointer;
+}
+
+.viewer-drawer-toggle:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+
+.viewer-drawer-toggle--left {
+  left: var(--sp-4);
+}
+
+.viewer-drawer-toggle--right {
+  right: var(--sp-4);
+}
+
+.viewer-drawer-toggle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.viewer-drawer-toggle[aria-expanded="true"] {
+  border-color: var(--viewer-active-border);
+  background: var(--viewer-active-bg);
+  color: var(--viewer-active-fg);
+}
+
+/* 底部抽屉的抓手 */
+.viewer-drawer-handle {
+  flex: 0 0 auto;
+  display: none;
+  width: 40px;
+  height: 4px;
+  margin: var(--sp-2) auto 0;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+
+/* ============================================================================
+ * §14 响应式：≥1024 三栏 → <1024 抽屉 → <768 底部抽屉
+ * ========================================================================== */
+
+/* 中等屏：右栏收窄，左栏再收一点，给画布留空间 */
+@media (max-width: 1279.98px) {
+  .viewer-shell {
+    --viewer-left-w: 232px;
+    --viewer-right-w: 272px;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  .viewer-shell {
+    grid-template-columns: minmax(0, 1fr);
+    --viewer-left-w: 280px;
+    --viewer-right-w: 300px;
+  }
+
+  .viewer-shell > .viewer-canvas-wrap {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  /* 左右栏变成贴边抽屉，脱离网格流 */
+  .viewer-shell > .viewer-toolbar,
+  .viewer-shell > .viewer-panel--left,
+  .viewer-shell > .viewer-info,
+  .viewer-shell > .viewer-inspector,
+  .viewer-shell > .viewer-panel--right,
+  .viewer-shell > :first-child:not(.viewer-canvas-wrap):not(.viewer-hud):not(.viewer-loading):not(.viewer-error):not(.viewer-scrim):not(.viewer-drawer-toggle),
+  .viewer-shell > :last-child:not(:first-child):not(.viewer-canvas-wrap):not(.viewer-hud):not(.viewer-loading):not(.viewer-error):not(.viewer-scrim):not(.viewer-drawer-toggle) {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    z-index: var(--z-overlay);
+    max-height: 100vh;
+    max-height: 100dvh;
+    box-shadow: var(--shadow-4);
+    visibility: hidden;
+    transition: transform var(--dur-base) var(--ease-out),
+                visibility var(--dur-base) var(--ease-out);
+  }
+
+  /* 左抽屉 */
+  .viewer-shell > .viewer-toolbar,
+  .viewer-shell > .viewer-panel--left,
+  .viewer-shell > :first-child:not(.viewer-canvas-wrap):not(.viewer-hud):not(.viewer-loading):not(.viewer-error):not(.viewer-scrim):not(.viewer-drawer-toggle) {
+    left: 0;
+    width: min(var(--viewer-left-w), 86vw);
+    transform: translateX(-102%);
+    border-right: 1px solid var(--border);
+  }
+
+  /* 右抽屉 */
+  .viewer-shell > .viewer-info,
+  .viewer-shell > .viewer-inspector,
+  .viewer-shell > .viewer-panel--right,
+  .viewer-shell > :last-child:not(:first-child):not(.viewer-canvas-wrap):not(.viewer-hud):not(.viewer-loading):not(.viewer-error):not(.viewer-scrim):not(.viewer-drawer-toggle) {
+    right: 0;
+    width: min(var(--viewer-right-w), 86vw);
+    transform: translateX(102%);
+    border-left: 1px solid var(--border);
+  }
+
+  /* 打开态：.is-open / [data-open="true"] / 外壳上的状态类 都认 */
+  .viewer-shell > .viewer-toolbar.is-open,
+  .viewer-shell > .viewer-panel--left.is-open,
+  .viewer-shell > .viewer-toolbar[data-open="true"],
+  .viewer-shell > .viewer-panel--left[data-open="true"],
+  .viewer-shell.is-toolbar-open > .viewer-toolbar,
+  .viewer-shell.is-toolbar-open > .viewer-panel--left {
+    transform: translateX(0);
+    visibility: visible;
+  }
+
+  .viewer-shell > .viewer-info.is-open,
+  .viewer-shell > .viewer-inspector.is-open,
+  .viewer-shell > .viewer-panel--right.is-open,
+  .viewer-shell > .viewer-info[data-open="true"],
+  .viewer-shell > .viewer-inspector[data-open="true"],
+  .viewer-shell > .viewer-panel--right[data-open="true"],
+  .viewer-shell.is-info-open > .viewer-info,
+  .viewer-shell.is-info-open > .viewer-inspector,
+  .viewer-shell.is-info-open > .viewer-panel--right {
+    transform: translateX(0);
+    visibility: visible;
+  }
+
+  .viewer-drawer-handle {
+    display: block;
+  }
+
+  /* 抽屉打开时，画布上的 HUD 让位，避免压在抽屉边缘 */
+  .viewer-shell.is-toolbar-open .viewer-hud,
+  .viewer-shell.is-info-open .viewer-hud {
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+}
+
+/* 窄屏：工具栏改底部抽屉，HUD 缩小 */
+@media (max-width: 767.98px) {
+  .viewer-shell {
+    --viewer-left-w: 100%;
+    --viewer-right-w: 100%;
+  }
+
+  .viewer-shell > .viewer-toolbar,
+  .viewer-shell > .viewer-panel--left,
+  .viewer-shell > :first-child:not(.viewer-canvas-wrap):not(.viewer-hud):not(.viewer-loading):not(.viewer-error):not(.viewer-scrim):not(.viewer-drawer-toggle) {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 64vh;
+    max-height: 64dvh;
+    transform: translateY(102%);
+    border-right: 0;
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .viewer-shell > .viewer-toolbar.is-open,
+  .viewer-shell > .viewer-panel--left.is-open,
+  .viewer-shell > .viewer-toolbar[data-open="true"],
+  .viewer-shell > .viewer-panel--left[data-open="true"],
+  .viewer-shell.is-toolbar-open > .viewer-toolbar,
+  .viewer-shell.is-toolbar-open > .viewer-panel--left {
+    transform: translateY(0);
+  }
+
+  /* 底部抽屉里按钮横排，省高度、好点按 */
+  .viewer-shell > .viewer-toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    overflow-y: auto;
+  }
+
+  .viewer-shell > .viewer-toolbar .tool-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .viewer-shell > .viewer-toolbar .tool-group + .tool-group {
+    padding-top: 0;
+    padding-inline-start: var(--sp-2);
+    border-top: 0;
+    border-inline-start: 1px solid var(--border-subtle);
+  }
+
+  .viewer-shell > .viewer-toolbar .tool-btn {
+    flex-direction: row;
+    justify-content: center;
+    width: auto;
+    min-height: 40px;
+    padding: 0 var(--sp-3);
+    font-size: var(--fs-xs);
+  }
+
+  .viewer-shell > .viewer-toolbar .tool-btn__label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .viewer-shell > .viewer-toolbar .tool-btn__kbd {
+    display: none;               /* 触屏没有键盘，省空间 */
+  }
+
+  /* 右栏仍是右侧抽屉 */
+  .viewer-shell > .viewer-info,
+  .viewer-shell > .viewer-inspector,
+  .viewer-shell > .viewer-panel--right,
+  .viewer-shell > :last-child:not(:first-child):not(.viewer-canvas-wrap):not(.viewer-hud):not(.viewer-loading):not(.viewer-error):not(.viewer-scrim):not(.viewer-drawer-toggle) {
+    width: min(340px, 88vw);
+  }
+
+  .viewer-hud {
+    top: var(--sp-2);
+    right: var(--sp-2);
+    font-size: 10px;
+  }
+
+  .viewer-canvas-wrap > .dropzone {
+    width: calc(100% - var(--sp-6));
+    min-height: 180px;
+    padding: var(--sp-6) var(--sp-4);
+  }
+
+  .viewer-loading__ring {
+    --size: 76px;
+  }
+
+  .layer-histogram__chart,
+  .layer-histogram canvas {
+    height: 72px;
+  }
+}
+
+/* 极窄屏：HUD 只留一行，避免遮住画布 */
+@media (max-width: 479.98px) {
+  .viewer-hud {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    max-width: calc(100% - var(--sp-4));
+  }
+
+  .viewer-hud__label {
+    display: none;
+  }
+
+  .viewer-canvas-tag {
+    left: var(--sp-2);
+    bottom: var(--sp-2);
+    font-size: 10px;
+  }
+}
+
+/* 矮屏（横屏手机 / 分屏）：压缩纵向空间 */
+@media (max-height: 560px) {
+  .viewer-shell {
+    height: 100vh;
+  }
+
+  .layer-histogram__chart,
+  .layer-histogram canvas {
+    height: 64px;
+  }
+
+  .dropzone {
+    min-height: 160px;
+    padding: var(--sp-4);
+  }
+}
+
+/* ============================================================================
+ * §15 可访问性 / 动效 / 兜底
+ * ========================================================================== */
+
+/* 外壳内所有可聚焦元素统一焦点环（组件里没写到的也覆盖） */
+.viewer-shell :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+
+/* 隐藏属性优先于任何 display 声明 */
+.viewer-shell [hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewer-shell *,
+  .viewer-shell *::before,
+  .viewer-shell *::after,
+  .viewer-scrim,
+  .viewer-drawer-toggle {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* 转圈停了也得让人看出「在忙」：换成静态半环 */
+  .viewer-loading.is-indeterminate .viewer-loading__ring {
+    animation: none;
+  }
+
+  .viewer-error[role="alert"] {
+    animation: none;
+  }
+}
+
+/* 触摸设备：hover 样式会「粘住」，抽屉与浮动按钮统一按 44px 触摸目标加高 */
+@media (hover: none) {
+  .tool-btn {
+    min-height: 44px;
+  }
+
+  .layer-slider__range::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+  }
+}
+
+/* 高对比度偏好：把虚线框和弱化文字提亮 */
+@media (prefers-contrast: more) {
+  .dropzone {
+    border-color: var(--text-muted);
+  }
+
+  .block-stat__name,
+  .viewer-meta__key {
+    color: var(--text);
+  }
+
+  .layer-histogram__bar {
+    background: var(--brand-600);
+  }
+}
+
+/* 打印：别打印三维画布，保留文字信息 */
+@media print {
+  .viewer-shell {
+    height: auto;
+    display: block;
+  }
+
+  .viewer-canvas-wrap,
+  .viewer-hud,
+  .viewer-toolbar,
+  .viewer-drawer-toggle,
+  .viewer-scrim {
+    display: none !important;
+  }
+
+  .viewer-info,
+  .viewer-inspector {
+    border: 0;
+  }
+}

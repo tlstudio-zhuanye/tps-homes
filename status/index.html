@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <!--
+    星河 NEWWORK 状态总览页（web/status/index.html）· 静态骨架
+    ============================================================================
+    本文件只负责结构与语义：样式来自 assets/css/{tokens,base,components,overlays,status}.css，
+    数据与交互由 ../js/status/status-app.js 接管（该模块由状态页模块负责人编写）。
+
+    ── 本页与脚本的标记契约（改 id / class 前请先同步 js/status/*.js）──────────────
+    整体横幅： #status-hero（.status-hero[data-status]）
+                 —— status/overview.js 找到后先 clear() 再按 /status/summary 重建：
+                    横幅胶囊、h1、副标题、更新时间、90 天可用率数字、sr-only 播报区。
+                    因此横幅里不要放按钮，否则第一次渲染就被清掉。
+    操作条：   .status-toolbar[role="group"]
+                 [data-role="refresh"]      手动刷新（脚本加 .is-loading 显示转圈）
+                 [data-role="subscribe"]    跳到侧栏 #subscribe 订阅说明
+                 [data-role="toolbar-note"] 刷新节奏说明
+    分组卡片： #status-groups             —— status/groups.js 渲染 .group-card
+                 [data-role="groups-summary"] 分组/组件计数（在「服务分组」标题旁）
+    侧栏三块： #active-incidents / #scheduled-maintenance / #past-incidents
+                 —— incidents.js / maintenance.js 各自 clear() 后渲染事件卡
+    播报区：   #status-announcer          —— sr-only 的 aria-live，供页面脚本写入一句话
+    ──────────────────────────────────────────────────────────────────────────
+
+    两处刻意的取舍：
+    1) 初始状态一律是 data-status="unknown" + 「正在获取服务状态…」。没拿到数据就写
+       「所有系统正常运行」等于对用户撒谎（同样理由见 web/index.html 的状态卡）。
+    2) 导航与页脚属于 site.css（官网专属，本页不加载），所以下方 <style> 里用同一套
+       BEM 类名给了一份精简实现；若 status-app.js 复用 site/nav.js、site/footer.js，
+       接管后的结构仍然对得上，不会跳版。
+    3) 刷新 / 订阅按钮放在 .status-hero 外面：overview.js 会清空整个 #status-hero。
+  -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <title>服务状态总览 — 星河 NEWWORK</title>
+  <meta name="description" content="星河 NEWWORK 全部服务的实时状态总览：整体状态、分组组件、延迟与 90 天可用率，以及未解决事件、计划维护与过去事件。">
+  <meta name="robots" content="index,follow">
+  <!-- 最终取值由 core/theme.js 改写成 --bg 的实际颜色，这里只是脚本执行前的浅色初值 -->
+  <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://www.tps.homes/status/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="星河 NEWWORK">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="服务状态总览 — 星河 NEWWORK">
+  <meta property="og:description" content="整体状态、分组组件、延迟与 90 天可用率，以及未解决事件与计划维护。">
+  <meta property="og:url" content="https://www.tps.homes/status/">
+
+  <!--
+    防闪烁主题脚本：必须早于任何样式表，且不能是 module（module 默认 defer，
+    等它跑起来页面已经画完一帧浅色了）。读写的键与数据形状必须与 core/storage.js 一致：
+    localStorage['xinghe:theme'] 存的是 JSON 包装体 { v: 偏好, e: 过期时间戳 }。
+    任何一步失败（隐私模式禁用存储、值被改坏）都静默回落到 light，绝不阻断渲染。
+  -->
+  <script>
+    (function () {
+      'use strict';
+      var resolved = 'light';
+      var pref = 'system';
+      try {
+        var raw = window.localStorage.getItem('xinghe:theme');
+        if (raw) {
+          var box = JSON.parse(raw);
+          pref = (box && typeof box === 'object' && 'v' in box) ? box.v : box;
+          // storage.js 的过期语义：过期即视为没存过
+          if (box && typeof box === 'object' && box.e && Date.now() > box.e) pref = 'system';
+        }
+      } catch (e) {
+        pref = 'system';
+      }
+      if (pref === 'light' || pref === 'dark') {
+        resolved = pref;
+      } else {
+        pref = 'system';
+        try {
+          if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) resolved = 'dark';
+        } catch (e) {
+          resolved = 'light';
+        }
+      }
+      var root = document.documentElement;
+      // data-theme 只写解析结果：tokens.css 仅认 light/dark，写 "system" 会让深色模式失效
+      root.setAttribute('data-theme', resolved);
+      root.setAttribute('data-theme-preference', pref);
+    })();
+  </script>
+
+  <!-- 样式表顺序即层叠顺序：令牌 → 基础 → 组件 → 浮层 → 页面 -->
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/overlays.css">
+  <link rel="stylesheet" href="../assets/css/status.css">
+
+  <!--
+    页面外壳样式放在所有样式表之后：状态页只加载上面五个文件，导航与页脚不在其中，
+    需要就近补一份；放在最后才能稳定覆盖 status.css 里的同名规则（例如表格列宽）。
+  -->
+  <style>
+    /* ========================================================================
+     * 0. 局部令牌（全部派生自 tokens.css，深色模式自动跟随）
+     * ====================================================================== */
+    :root {
+      --shell-maxw: var(--container);
+      --shell-gutter: clamp(var(--sp-4), 3.4vw, var(--sp-8));
+      --shell-glass: color-mix(in srgb, var(--bg) 84%, transparent);
+      --shell-tint: color-mix(in srgb, var(--brand-600) 10%, var(--bg));
+    }
+
+    /* ========================================================================
+     * 1. 跳到主内容（键盘用户的第一个焦点）
+     * ====================================================================== */
+    .skip-link {
+      position: fixed;
+      top: var(--sp-2);
+      left: var(--sp-2);
+      z-index: calc(var(--z-toast) + 1);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--radius-sm);
+      background: var(--brand-600);
+      color: var(--gray-0);
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
+      text-decoration: none;
+      box-shadow: var(--shadow-2);
+      /* 用位移移出视口而不是 display:none —— 后者会让它彻底退出 Tab 序列 */
+      transform: translateY(calc(-100% - var(--sp-6)));
+      transition: transform var(--dur-fast) var(--ease-out);
+    }
+
+    .skip-link:focus,
+    .skip-link:focus-visible {
+      transform: translateY(0);
+    }
+
+    /* ========================================================================
+     * 2. 主区容器
+     * ====================================================================== */
+    .status-main {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-6);
+      padding-block: var(--sp-5) var(--sp-16);
+    }
+
+    @media (min-width: 768px) {
+      .status-main {
+        gap: var(--sp-8);
+        padding-block: var(--sp-8) var(--sp-20);
+      }
+    }
+
+    /* ========================================================================
+     * 3. 简化版站点导航（logo / 状态页 / 服务页 / 官网 / 皮肤站 / 主题切换）
+     * ====================================================================== */
+    .site-nav {
+      position: sticky;
+      top: 0;
+      z-index: var(--z-nav);
+      background-color: var(--bg);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    /* 半透明毛玻璃需要 backdrop-filter 支持，不支持时保持不透明，否则文字会糊在内容上 */
+    @supports ((backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px))) {
+      .site-nav {
+        background-color: var(--shell-glass);
+        -webkit-backdrop-filter: saturate(180%) blur(14px);
+        backdrop-filter: saturate(180%) blur(14px);
+      }
+    }
+
+    .site-nav__inner {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-4);
+      width: 100%;
+      max-width: var(--shell-maxw);
+      min-height: var(--nav-h);
+      margin-inline: auto;
+      padding-inline: var(--shell-gutter);
+    }
+
+    .site-nav__brand {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-2);
+      flex: none;
+      min-width: 0;
+      border-radius: var(--radius-sm);
+      color: var(--text-strong);
+      text-decoration: none;
+    }
+
+    .site-nav__brand:hover {
+      color: var(--text-brand);
+      text-decoration: none;
+    }
+
+    /* 品牌方块：assets/img 下暂无 logo 贴图，用内联 Lucide 方块图标 + 品牌底色代替 */
+    .site-nav__mark {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      flex: none;
+      border-radius: var(--radius-sm);
+      background: var(--brand-600);
+      color: var(--gray-0);
+    }
+
+    .site-nav__mark svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .site-nav__name {
+      display: flex;
+      flex-direction: column;
+      font-size: var(--fs-md);
+      font-weight: var(--fw-bold);
+      line-height: var(--lh-tight);
+      letter-spacing: var(--tracking-tight);
+      white-space: nowrap;
+    }
+
+    .site-nav__name-sub {
+      font-size: var(--fs-2xs);
+      font-weight: var(--fw-normal);
+      letter-spacing: var(--tracking-wide);
+      color: var(--text-muted);
+    }
+
+    .site-nav nav {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .site-nav__menu {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-1);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      min-width: 0;
+    }
+
+    .site-nav__menu > li {
+      margin: 0;
+    }
+
+    .site-nav__link {
+      display: inline-flex;
+      align-items: center;
+      height: 36px;
+      padding-inline: var(--sp-3);
+      border-radius: var(--radius-sm);
+      color: var(--text-muted);
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
+      text-decoration: none;
+      white-space: nowrap;
+      transition: color var(--dur-fast) linear, background-color var(--dur-fast) linear;
+    }
+
+    .site-nav__link:hover {
+      color: var(--text);
+      background-color: var(--surface-hover);
+      text-decoration: none;
+    }
+
+    .site-nav__link[aria-current="page"] {
+      color: var(--text-brand);
+      background-color: var(--shell-tint);
+    }
+
+    .site-nav__actions {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      margin-inline-start: auto;
+      flex: none;
+    }
+
+    .site-nav__icon-btn {
+      display: inline-grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: none;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .site-nav__icon-btn:hover {
+      color: var(--text);
+      background-color: var(--surface-hover);
+    }
+
+    .site-nav__icon-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    /* ========================================================================
+     * 4. 页脚（类名与 site/footer.js 产出的结构保持一致）
+     * ====================================================================== */
+    .site-footer {
+      margin-top: var(--sp-16);
+      padding-block: var(--sp-12) var(--sp-6);
+      border-top: 1px solid var(--border);
+      background-color: var(--bg-subtle);
+    }
+
+    .site-footer__inner {
+      display: grid;
+      gap: var(--sp-8);
+      width: 100%;
+      max-width: var(--shell-maxw);
+      margin-inline: auto;
+      padding-inline: var(--shell-gutter);
+    }
+
+    .footer-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--sp-8);
+    }
+
+    .footer-brand {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-3);
+      min-width: 0;
+    }
+
+    .footer-brand__head {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-2);
+      color: var(--text-strong);
+      font-size: var(--fs-md);
+      font-weight: var(--fw-bold);
+      text-decoration: none;
+    }
+
+    .footer-brand__head:hover {
+      color: var(--text-brand);
+    }
+
+    .footer-brand__desc {
+      margin: 0;
+      max-width: 36ch;
+      font-size: var(--fs-sm);
+      line-height: var(--lh-base);
+      color: var(--text-muted);
+    }
+
+    .footer-col {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-3);
+      min-width: 0;
+    }
+
+    .footer-col__title {
+      margin: 0;
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-semibold);
+      letter-spacing: var(--tracking-wide);
+      color: var(--text-strong);
+    }
+
+    .footer-links {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-2);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .footer-links > li {
+      margin: 0;
+    }
+
+    .footer-links a {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-1);
+      font-size: var(--fs-sm);
+      line-height: var(--lh-snug);
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+
+    .footer-links a:hover {
+      color: var(--text-brand);
+    }
+
+    /* 状态胶囊：圆点颜色走 status.css 的 --st 令牌，只改 data-status 即可换色 */
+    .footer-status {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-2);
+      align-self: flex-start;
+      padding: 4px var(--sp-3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-elevated);
+      color: var(--text-muted);
+      font-size: var(--fs-xs);
+      line-height: 1.6;
+      text-decoration: none;
+    }
+
+    .footer-status:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    /* 圆点只吃继承来的 --st，不再写第二份颜色映射；换状态只要改 data-status */
+    .footer-status__dot {
+      width: 7px;
+      height: 7px;
+      flex: none;
+      border-radius: var(--radius-circle);
+      background-color: var(--st, var(--status-unknown));
+    }
+
+    .footer-bottom {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-3) var(--sp-4);
+      padding-top: var(--sp-6);
+      border-top: 1px solid var(--border);
+      font-size: var(--fs-xs);
+      color: var(--text-muted);
+    }
+
+    .footer-copy {
+      margin: 0;
+      line-height: var(--lh-snug);
+    }
+
+    .footer-legal {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--sp-1) var(--sp-4);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .footer-legal > li {
+      margin: 0;
+    }
+
+    .footer-legal a {
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+
+    .footer-legal a:hover {
+      color: var(--text-brand);
+    }
+
+    /* 合规声明：备案信息由后台配置，见 core/compliance.js */
+    .footer-compliance {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--sp-2);
+      width: 100%;
+      margin: 0;
+      padding-top: var(--sp-2);
+      font-size: var(--fs-xs);
+      line-height: var(--lh-base);
+      color: var(--text-subtle);
+    }
+
+    .footer-compliance svg {
+      flex: none;
+      width: 14px;
+      height: 14px;
+      margin-top: .25em;
+    }
+
+    /* ========================================================================
+     * 5. 整体状态横幅的补充
+     * ====================================================================== */
+    /* 横幅 + 操作条是一个视觉整体，间距比区块之间更紧 */
+    .status-hero-block {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-3);
+      min-width: 0;
+    }
+
+    /* base.css 的 :where(p) 会给段落加 16px 下边距，横幅本身不是段落，必须归零 */
+    .status-hero__banner {
+      margin: 0;
+    }
+
+    .status-hero__banner-icon {
+      display: inline-flex;
+      flex: none;
+      width: 16px;
+      height: 16px;
+    }
+
+    .status-hero__banner-icon svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    /*
+     * 数据未就绪时用中性底：unknown 的 --st 是灰色，白字压在上面对比度不足 3:1，
+     * 而横幅是首屏第一眼看到的东西，必须可读。
+     */
+    .status-hero[data-status="unknown"] .status-hero__banner {
+      border: 1px solid var(--border);
+      background: var(--bg-muted);
+      color: var(--text);
+    }
+
+    /* 分组计数与工具条说明都是 <p>，同样要清掉 base.css 给段落的下边距 */
+    .status-section__meta {
+      margin: 0;
+    }
+
+    /* ========================================================================
+     * 6. 列表容器（分组卡片 / 事件卡片的挂载点）
+     * ====================================================================== */
+    .status-groups,
+    .status-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-3);
+      min-width: 0;
+    }
+
+    .status-groups {
+      gap: var(--sp-4);
+    }
+
+    /* ========================================================================
+     * 7. 订阅框补充
+     * ====================================================================== */
+    .subscribe-box__hint {
+      margin: 0;
+    }
+
+    .subscribe-box__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--sp-2);
+    }
+
+    /* ========================================================================
+     * 8. 响应式
+     * ====================================================================== */
+    @media (min-width: 768px) {
+      .footer-top {
+        grid-template-columns: minmax(220px, 1.5fr) repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    /* 窄屏下菜单横向滚动而不是折行：导航高度稳定在 --nav-h，
+       否则 status.css 里基于 --nav-h 的吸顶偏移会算错 */
+    @media (max-width: 767px) {
+      .site-nav__name-sub {
+        display: none;
+      }
+
+      .site-nav__menu {
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+      }
+
+      .site-nav__menu::-webkit-scrollbar {
+        display: none;
+      }
+
+      .site-nav__link {
+        padding-inline: var(--sp-2);
+      }
+    }
+
+    @media (max-width: 479px) {
+      .site-nav__inner {
+        gap: var(--sp-2);
+      }
+
+      /* 品牌文字交给 aria-label，只留方块，把宽度让给导航链接 */
+      .site-nav__name {
+        display: none;
+      }
+
+      .site-nav__link {
+        font-size: var(--fs-xs);
+      }
+
+      .footer-bottom {
+        justify-content: flex-start;
+      }
+    }
+
+    /* ========================================================================
+     * 9. 减少动效
+     * ====================================================================== */
+    @media (prefers-reduced-motion: reduce) {
+      .skip-link {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+
+<body id="top" data-page="status">
+  <!-- 键盘用户的第一个焦点：Tab 一次就跳过整条导航 -->
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <!--
+    简化版导航：只保留品牌、状态页 / 服务页 / 官网 / 皮肤站四个入口与主题切换。
+    主题按钮的图标与 aria-label 由 status-app.js 通过 core/theme.js 接管
+    （与 site/nav.js 的 createThemeToggle 行为一致：点一次循环 浅色→深色→跟随系统）。
+  -->
+  <header class="site-nav no-print" id="site-nav" data-role="site-nav">
+    <div class="site-nav__inner">
+      <a class="site-nav__brand" href="../index.html" aria-label="星河 NEWWORK，返回官网首页">
+        <span class="site-nav__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+            <path d="m3.3 7 8.7 5 8.7-5"/>
+            <path d="M12 22V12"/>
+          </svg>
+        </span>
+        <span class="site-nav__name">
+          <span>星河 NEWWORK</span>
+          <span class="site-nav__name-sub">TLSTUDIO SERVICE STATUS</span>
+        </span>
+      </a>
+
+      <nav aria-label="站点导航">
+        <ul class="site-nav__menu">
+          <li><a class="site-nav__link" href="../status/" aria-current="page">状态总览</a></li>
+          <li><a class="site-nav__link" href="../services/">服务明细</a></li>
+          <li><a class="site-nav__link" href="../index.html">官网首页</a></li>
+          <li>
+            <a class="site-nav__link" href="https://skin.tlstudio.top/" target="_blank" rel="noopener noreferrer">
+              皮肤站<span class="sr-only">（在新窗口打开）</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+
+      <div class="site-nav__actions">
+        <button type="button" class="site-nav__icon-btn" data-theme-toggle
+                aria-label="切换主题（浅色 / 深色 / 跟随系统）" title="切换主题">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2"/><path d="M12 20v2"/>
+            <path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/>
+            <path d="M2 12h2"/><path d="M20 12h2"/>
+            <path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="container status-main">
+      <noscript>
+        <div class="alert alert-warn" role="status">
+          <span class="alert-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>
+              <path d="M12 9v4"/><path d="M12 17h.01"/>
+            </svg>
+          </span>
+          <div class="alert-body">
+            <p class="alert-title">当前浏览器未启用 JavaScript</p>
+            <p class="alert-desc">
+              组件状态、延迟与事件列表由脚本从 API 拉取，禁用脚本时无法显示实时数据。
+              你仍然可以阅读下方的状态图例与说明；最新进展也会同步到 QQ 群公告。
+            </p>
+          </div>
+        </div>
+      </noscript>
+
+      <!-- =====================================================================
+         * 整体状态横幅
+         * 这里是 #status-hero 的「首屏静态版」：status/overview.js 找到它之后会先
+         * clear() 再按 API 数据重建（同样的类名、同样的层级），所以两边结构必须对齐，
+         * 否则接管瞬间会跳版。
+         *
+         * 刷新 / 订阅按钮刻意放在横幅外面：overview.js 会清空整个 #status-hero，
+         * 放在里面会在第一次渲染后消失。下方 .status-toolbar 是 status.css 里
+         * 专门留给「刷新 / 筛选 / 订阅」的容器，语义与样式都对得上。
+         * ================================================================== -->
+      <div class="status-hero-block">
+        <section class="status-hero" id="status-hero" data-role="status-hero"
+                 data-status="unknown" aria-labelledby="status-hero-title">
+          <div class="status-hero__banner" role="status" aria-live="polite" aria-atomic="true">
+            <span class="status-hero__banner-icon" data-role="banner-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                   stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>
+              </svg>
+            </span>
+            <span class="status-hero__banner-text">正在获取服务状态…</span>
+          </div>
+
+          <h1 class="status-hero__title" id="status-hero-title">服务状态总览</h1>
+
+          <p class="status-hero__subtitle">
+            这里汇总所有分组与组件的实时状态：全部正常时横幅显示「所有系统正常运行」；
+            任一组件的性能下降、部分中断或严重中断都会按最严重的一项升级显示，维护中单独标记。
+          </p>
+
+          <div class="status-hero__meta">
+            <time class="status-hero__updated" data-role="updated-at">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+              </svg>
+              <span data-role="updated-text">最后更新：--:--</span>
+            </time>
+            <span data-role="coverage">每 30 秒自动刷新</span>
+          </div>
+        </section>
+
+        <!-- 横幅的操作条：手动刷新 + 订阅入口（订阅目标见侧栏 #subscribe） -->
+        <div class="status-toolbar" role="group" aria-label="状态页操作">
+          <button type="button" class="btn btn-primary" data-role="refresh"
+                  aria-controls="status-groups">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
+              <path d="M21 3v5h-5"/>
+              <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
+              <path d="M8 16H3v5"/>
+            </svg>
+            <span>立即刷新</span>
+          </button>
+
+          <a class="btn" href="#subscribe" data-role="subscribe">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M10.268 21a2 2 0 0 0 3.464 0"/>
+              <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>
+            </svg>
+            <span>订阅状态通知</span>
+          </a>
+
+          <span class="status-toolbar__spacer"></span>
+          <p class="status-section__meta" data-role="toolbar-note">数据来自各节点探活采样</p>
+        </div>
+      </div>
+
+      <!-- =====================================================================
+         * 两栏：左 = 分组卡片，右 = 事件 / 维护 / 历史 / 图例 / 订阅
+         * 窄屏（<1024px）时侧栏自动落到主区下方，取消吸顶（见 status.css §16）
+         * ================================================================== -->
+      <div class="status-layout">
+        <div class="status-layout__main">
+          <section class="status-section" aria-labelledby="groups-title">
+            <div class="status-section__head">
+              <h2 class="status-section__title" id="groups-title">服务分组</h2>
+              <p class="status-section__meta" data-role="groups-summary">正在统计组件…</p>
+            </div>
+
+            <!--
+              #status-groups 是分组卡片的唯一挂载点（status/groups.js 会 clear() 后重建）。
+              初始内容是骨架屏：容器 aria-busy="true" 告诉读屏「先别念」，骨架节点 aria-hidden 掉，
+              另配一句 sr-only 说明当前在加载什么。
+              注意：aria-busy 由页面脚本在首个 STATUS_UPDATED 之后撤掉 —— groups.js 只清空子节点，
+              不会动容器属性，忘了撤就等于对读屏永久静音。
+            -->
+            <div id="status-groups" class="status-groups" aria-busy="true">
+              <p class="sr-only">正在加载服务分组与组件状态…</p>
+              <div class="status-skeleton" aria-hidden="true">
+                <div class="status-skeleton__card">
+                  <div class="status-skeleton__row">
+                    <div class="status-skeleton__bar status-skeleton__bar--title"></div>
+                    <div class="status-skeleton__spacer"></div>
+                    <div class="status-skeleton__bar status-skeleton__bar--pill"></div>
+                  </div>
+                  <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--line"></div></div>
+                  <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--line"></div></div>
+                  <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--bars"></div></div>
+                </div>
+                <div class="status-skeleton__card">
+                  <div class="status-skeleton__row">
+                    <div class="status-skeleton__bar status-skeleton__bar--title"></div>
+                    <div class="status-skeleton__spacer"></div>
+                    <div class="status-skeleton__bar status-skeleton__bar--pill"></div>
+                  </div>
+                  <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--line"></div></div>
+                  <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--line"></div></div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside class="status-layout__aside" aria-label="事件与维护">
+          <!-- 未解决事件 -->
+          <section class="status-section" aria-labelledby="active-title">
+            <div class="status-section__head">
+              <h2 class="status-section__title" id="active-title">未解决事件</h2>
+            </div>
+            <div id="active-incidents" class="status-list" aria-busy="true">
+              <p class="sr-only">正在加载未解决事件…</p>
+              <div class="status-skeleton" aria-hidden="true">
+                <div class="status-skeleton__card">
+                  <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--title"></div></div>
+                  <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--line"></div></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 计划维护 -->
+          <section class="status-section" aria-labelledby="maintenance-title">
+            <div class="status-section__head">
+              <h2 class="status-section__title" id="maintenance-title">计划维护</h2>
+            </div>
+            <div id="scheduled-maintenance" class="status-list" aria-busy="true">
+              <p class="sr-only">正在加载计划维护…</p>
+              <div class="status-skeleton" aria-hidden="true">
+                <div class="status-skeleton__card">
+                  <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--title"></div></div>
+                  <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--line"></div></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 过去事件 -->
+          <section class="status-section" aria-labelledby="past-title">
+            <div class="status-section__head">
+              <h2 class="status-section__title" id="past-title">过去事件</h2>
+            </div>
+            <div id="past-incidents" class="status-list" aria-busy="true">
+              <p class="sr-only">正在加载已解决事件…</p>
+              <div class="status-skeleton" aria-hidden="true">
+                <div class="status-skeleton__card">
+                  <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--title"></div></div>
+                  <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--line"></div></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 状态图例：色块颜色由 status.css 的 [data-status] → --st 映射提供 -->
+          <div class="legend legend--bordered" role="list" aria-label="状态图例">
+            <div class="legend__item" role="listitem" data-status="operational">
+              <span class="legend__swatch" aria-hidden="true"></span>
+              <span class="legend__label">正常运行</span>
+            </div>
+            <div class="legend__item" role="listitem" data-status="degraded_performance">
+              <span class="legend__swatch" aria-hidden="true"></span>
+              <span class="legend__label">性能下降</span>
+            </div>
+            <div class="legend__item" role="listitem" data-status="partial_outage">
+              <span class="legend__swatch" aria-hidden="true"></span>
+              <span class="legend__label">部分中断</span>
+            </div>
+            <div class="legend__item" role="listitem" data-status="major_outage">
+              <span class="legend__swatch" aria-hidden="true"></span>
+              <span class="legend__label">严重中断</span>
+            </div>
+            <div class="legend__item" role="listitem" data-status="under_maintenance">
+              <span class="legend__swatch" aria-hidden="true"></span>
+              <span class="legend__label">维护中</span>
+            </div>
+          </div>
+
+          <!--
+            订阅入口：横幅上的「订阅状态通知」跳到 #subscribe。
+            本站没有邮件/Webhook 订阅后端（docs/API.md 未定义），所以这里只给出真实可用的
+            通知渠道，不做假的邮箱表单。
+          -->
+          <div class="subscribe-box" id="subscribe">
+            <h2 class="subscribe-box__title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M10.268 21a2 2 0 0 0 3.464 0"/>
+                <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>
+              </svg>
+              <span>订阅状态通知</span>
+            </h2>
+            <p class="subscribe-box__desc">
+              故障、维护与恢复都会第一时间发到 QQ 群公告，群里同时保留完整的事件时间线，
+              不用盯着这一页刷新。
+            </p>
+            <div class="subscribe-box__actions">
+              <a class="btn btn-sm btn-primary" href="#join"
+                 target="_blank" rel="noopener noreferrer">
+                加入 1 群<span class="sr-only">（在新窗口打开）</span>
+              </a>
+              <a class="btn btn-sm" href="#join"
+                 target="_blank" rel="noopener noreferrer">
+                加入 2 群<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </div>
+            <p class="subscribe-box__hint">
+              本页数据每 30 秒自动刷新，不订阅也能看到最新状态。
+            </p>
+          </div>
+        </aside>
+      </div>
+
+      <!--
+        刷新结果播报：视觉上不可见，只在读屏里念一句「已刷新 / 刷新失败」。
+        与横幅的 role="status" 分开，避免每次轮询都把整段状态文字重念一遍。
+      -->
+      <p class="sr-only" id="status-announcer" role="status" aria-live="polite" aria-atomic="true"
+         data-role="announcer"></p>
+    </div>
+  </main>
+
+  <footer class="site-footer" data-role="site-footer">
+    <div class="site-footer__inner">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a class="footer-brand__head" href="../index.html">
+            <span class="site-nav__mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                   stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+                <path d="m3.3 7 8.7 5 8.7-5"/>
+                <path d="M12 22V12"/>
+              </svg>
+            </span>
+            <span>星河 NEWWORK</span>
+          </a>
+          <p class="footer-brand__desc">
+            一个由玩家共同维护的 Minecraft 服务器：Java 版外置登录、在线投影预览、完整服务状态监测。
+          </p>
+          <a class="footer-status" href="../status/" data-role="footer-status" data-status="unknown">
+            <span class="footer-status__dot" aria-hidden="true"></span>
+            <span data-role="footer-status-text">查看服务状态</span>
+          </a>
+        </div>
+
+        <nav class="footer-col" aria-labelledby="footer-site-title">
+          <h2 class="footer-col__title" id="footer-site-title">本站</h2>
+          <ul class="footer-links">
+            <li><a href="../status/">状态总览</a></li>
+            <li><a href="../services/">服务明细</a></li>
+            <li><a href="../index.html">官网首页</a></li>
+            <li>
+              <a href="https://skin.tlstudio.top/" target="_blank" rel="noopener noreferrer">
+                皮肤站<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+
+        <nav class="footer-col" aria-labelledby="footer-community-title">
+          <h2 class="footer-col__title" id="footer-community-title">社区</h2>
+          <ul class="footer-links">
+            <li>
+              <a href="#join" target="_blank" rel="noopener noreferrer">
+                1 群（主群）<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="#join" target="_blank" rel="noopener noreferrer">
+                2 群（二群）<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://space.bilibili.com/3493274618694180" target="_blank" rel="noopener noreferrer">
+                哔哩哔哩<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/OCE-MTXF" target="_blank" rel="noopener noreferrer">
+                GitHub<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+
+        <nav class="footer-col" aria-labelledby="footer-related-title">
+          <h2 class="footer-col__title" id="footer-related-title">相关</h2>
+          <ul class="footer-links">
+            <!-- viewer/ 与 user/ 由 C5/C10 交付，路径按 docs/ARCHITECTURE.md §2 预留 -->
+            <li><a href="../viewer/">投影预览</a></li>
+            <li><a href="../user/">用户中心</a></li>
+            <li>
+              <a href="https://www.minecraft.net/zh-hans" target="_blank" rel="noopener noreferrer">
+                Minecraft 官网<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li><a href="#top">回到顶部</a></li>
+          </ul>
+        </nav>
+      </div>
+
+      <div class="footer-bottom">
+        <!-- 年份写静态值只为无 JS 时不留空；状态页脚本会按当前年份覆盖 -->
+        <p class="footer-copy">© <span data-role="footer-year">2026</span> 星河 NEWWORK · 保留所有权利</p>
+        <ul class="footer-legal" aria-label="法律信息">
+          <li><a href="#top">回到顶部</a></li>
+          <li><a href="../services/">服务明细</a></li>
+        </ul>
+        <p class="footer-compliance">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+          </svg>
+          <span><span data-compliance>本站尚未填写备案信息。</span></span>
+        </p>
+      </div>
+    </div>
+
+    <!--
+      DEMO 角标（docs/STATUS-MODEL.md §8 强制）。样式在 overlays.css，固定右下角、
+      不可关闭、不遮挡交互；gate/ui.js 的 mountDemoBadge() 发现同类节点会直接复用，
+      不会重复挂一个。
+    -->
+  </footer>
+
+  <!-- 页面唯一入口：分组、事件、刷新与主题都由它接管 -->
+  <script type="module" src="../js/status/status-app.js"></script>
+</body>
+</html>

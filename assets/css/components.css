@@ -1,0 +1,2168 @@
+/* ============================================================================
+ * @file    web/assets/css/components.css
+ * @module  components
+ * @depends tokens.css, base.css
+ * ----------------------------------------------------------------------------
+ * 通用组件层（与页面无关的皮肤，页面样式只允许覆盖尺寸/布局，不允许重画皮肤）：
+ *   按钮 / 徽章 / 卡片 / 表单 / 表格 / 标签页 / 面包屑 / 分页 / 头像 /
+ *   分隔线 / Kbd / Tag / Chip / 骨架屏 / 进度（条+环）/ 空状态 / 提示气泡 / 警告条
+ *
+ * 加载顺序：tokens.css → base.css → components.css → site|status|viewer|admin.css
+ * 因此页面样式（后加载、同特异性）可以直接覆盖这里的尺寸，不需要提高权重。
+ *
+ * 五条实现原则（为什么这样写）：
+ *   1. 颜色只来自 tokens.css 的 var(--token)。组件需要半透明/混色时，统一在
+ *      §1 用 color-mix() 从 token 派生，派生的自定义属性一律 --ui- 前缀，
+ *      与 tokens.css 的 --xxx 和页面层的局部变量都不会撞名。
+ *   2. 全文件不出现强制覆盖声明：覆盖靠「加载顺序 + 选择器权重」，可预测、可调试。
+ *   3. 点击区：.btn / .btn-icon 直接 min-height:40px；视觉上更矮的 .btn-sm、
+ *      .chip 用透明 ::before 把命中区补到 40px，不牺牲密集界面的观感。
+ *   4. 焦点：可交互元素一律 :focus-visible + outline（不与组件自身的
+ *      box-shadow 抢像素）；表单控件用 :focus（鼠标点进来也要看得见当前字段），
+ *      环色通过 --ui-field-ring 可被 .field.is-invalid 改写成危险色。
+ *   5. 暗色模式不写第二套皮肤：派生色全部由 token 混合得出，只有少数
+ *      前景色（success/warn/danger/neutral）需要在 html[data-theme="dark"] 里翻牌。
+ *
+ * 图标约定（不自画插画）：所有图标位都只吃内联的 Lucide path，例如
+ *   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+ *        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+ *     <path d="m9 11 3 3L22 4"/>            ← 从 assets/vendor/lucide.js 里取
+ *   </svg>
+ * 本文件只负责尺寸（1em 级别，跟随字号缩放）与描边，不引入任何外部资源。
+ * ========================================================================== */
+
+/* ============================================================================
+ * 1. 组件层派生令牌
+ * --------------------------------------------------------------------------
+ * 语义色 token（success/warning/danger）在深浅两个主题里是同一组实色，
+ * 直接拿去做徽章文字在暗色下对比度不够；这里为每种语气派生三件套：
+ *   --ui-tint-*  背景（与底色混合的半透明层，任何表面上都能用）
+ *   --ui-line-*  描边
+ *   --ui-fg-*    前景文字
+ * ========================================================================== */
+
+:root {
+  /* ---- 语气三件套 ---- */
+  --ui-tint-brand:   color-mix(in srgb, var(--brand-600) 12%, transparent);
+  --ui-line-brand:   color-mix(in srgb, var(--brand-600) 30%, transparent);
+  --ui-fg-brand:     var(--text-brand);
+
+  --ui-tint-info:    color-mix(in srgb, var(--info-600) 12%, transparent);
+  --ui-line-info:    color-mix(in srgb, var(--info-600) 30%, transparent);
+  --ui-fg-info:      var(--text-brand);
+
+  --ui-tint-success: color-mix(in srgb, var(--success-600) 12%, transparent);
+  --ui-line-success: color-mix(in srgb, var(--success-600) 32%, transparent);
+  --ui-fg-success:   var(--success-700);
+
+  --ui-tint-warn:    color-mix(in srgb, var(--accent-500) 16%, transparent);
+  --ui-line-warn:    color-mix(in srgb, var(--accent-500) 38%, transparent);
+  --ui-fg-warn:      var(--accent-700);
+
+  --ui-tint-danger:  color-mix(in srgb, var(--danger-600) 12%, transparent);
+  --ui-line-danger:  color-mix(in srgb, var(--danger-600) 32%, transparent);
+  --ui-fg-danger:    var(--danger-700);
+
+  --ui-tint-neutral: color-mix(in srgb, var(--gray-500) 10%, transparent);
+  --ui-line-neutral: color-mix(in srgb, var(--gray-500) 26%, transparent);
+  --ui-fg-neutral:   var(--gray-700);
+
+  /* ---- 交互覆盖层：hover/active 用「当前文字色」的薄纱，
+         浅色主题变深、深色主题变亮，一份样式两个主题都对 ---- */
+  --ui-hover-veil:  color-mix(in srgb, var(--text) 6%, transparent);
+  --ui-active-veil: color-mix(in srgb, var(--text) 12%, transparent);
+
+  /* ---- 骨架屏 ---- */
+  --ui-skeleton-base: color-mix(in srgb, var(--text) 9%, var(--bg-muted));
+  --ui-skeleton-hi:   color-mix(in srgb, var(--text) 16%, var(--bg-muted));
+
+  /* ---- 焦点环 ---- */
+  --ui-focus:        var(--brand-600);
+  --ui-focus-danger: var(--danger-600);
+  --ui-ring-brand:   color-mix(in srgb, var(--brand-600) 26%, transparent);
+  --ui-ring-danger:  color-mix(in srgb, var(--danger-600) 26%, transparent);
+
+  /* ---- 尺寸基准（40px = 触控最小命中区，见 §1 原则 3） ---- */
+  --ui-control-h: 40px;
+  --ui-ring-w: 2px;
+}
+
+/* 暗色下 success/warning/danger 需要提亮才能过 4.5:1 对比度；
+   brand 走 --text-brand 已经自动翻牌，不用重复 */
+html[data-theme="dark"] {
+  --ui-fg-success: var(--success-500);
+  --ui-fg-warn:    var(--accent-400);
+  --ui-fg-danger:  var(--danger-500);
+  --ui-fg-neutral: var(--gray-300);
+
+  --ui-focus:        var(--brand-400);
+  --ui-focus-danger: var(--danger-500);
+  --ui-ring-brand:   color-mix(in srgb, var(--brand-400) 34%, transparent);
+  --ui-ring-danger:  color-mix(in srgb, var(--danger-500) 34%, transparent);
+}
+
+/* ============================================================================
+ * 2. 统一焦点环
+ * --------------------------------------------------------------------------
+ * 放在组件之前定义：后面的组件规则只写布局，不会覆盖到 outline。
+ * 用 outline 而不是 box-shadow，是因为卡片/按钮/输入框自己要用 box-shadow
+ * 表达层级与聚焦环，两个都用 shadow 会互相抹掉。
+ * ========================================================================== */
+
+.btn:focus-visible,
+.btn-icon:focus-visible,
+.badge[href]:focus-visible,
+.card-hover:focus-visible,
+.chip:focus-visible,
+.tag-remove:focus-visible,
+.chip-remove:focus-visible,
+.tab:focus-visible,
+.page-link:focus-visible,
+.breadcrumb a:focus-visible,
+.alert-close:focus-visible,
+.checkbox:focus-visible,
+.radio:focus-visible,
+.switch:focus-visible,
+.avatar[href]:focus-visible,
+[data-tooltip]:focus-visible {
+  outline: var(--ui-ring-w) solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+/* 危险语义的控件用红环，避免"正在删除"的操作出现蓝色焦点 */
+.btn-danger:focus-visible,
+.tag-remove:focus-visible,
+.chip-remove:focus-visible,
+.alert-danger .alert-close:focus-visible {
+  outline-color: var(--ui-focus-danger);
+}
+
+/* Windows 高对比度模式会强制替换所有颜色，box-shadow 聚焦环会被抹掉；
+   这里补一条 outline 保证键盘用户始终看得见焦点 */
+@media (forced-colors: active) {
+  .input:focus,
+  .textarea:focus,
+  .select:focus,
+  .checkbox:focus-visible,
+  .radio:focus-visible,
+  .switch:focus-visible {
+    outline: var(--ui-ring-w) solid;
+    outline-offset: 1px;
+  }
+}
+
+/* ============================================================================
+ * 3. 按钮 Button
+ * --------------------------------------------------------------------------
+ *   <button class="btn btn-primary">保存</button>
+ *   <a class="btn btn-outline" href="/status">查看状态</a>
+ *   <button class="btn btn-ghost btn-icon" aria-label="关闭"><svg…/></button>
+ *   <button class="btn btn-primary is-loading" aria-busy="true">提交中</button>
+ *
+ * 结构约定：文字直接写；图标作为首/末子元素；加载态由 .is-loading 或
+ * aria-busy="true" 驱动，spinner 用 ::after 生成，不占 DOM。
+ * ========================================================================== */
+
+.btn {
+  --btn-h: var(--ui-control-h);
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: var(--btn-h);
+  padding: 0 var(--sp-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--bg-muted);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  letter-spacing: var(--tracking-wide);
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  vertical-align: middle;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease-in-out),
+    border-color var(--dur-fast) var(--ease-in-out),
+    color var(--dur-fast) var(--ease-in-out),
+    box-shadow var(--dur-fast) var(--ease-in-out),
+    transform var(--dur-fast) var(--ease-in-out);
+}
+
+/* 图标跟随字号缩放：改 font-size 就能整体缩放，不用给每个尺寸单独写图标大小 */
+.btn > svg {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  pointer-events: none;
+}
+
+/* ---------------- 变体 ---------------- */
+
+.btn-primary {
+  background: var(--brand-600);
+  border-color: var(--brand-600);
+  color: var(--gray-0);
+  box-shadow: var(--shadow-1);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--brand-700);
+  border-color: var(--brand-700);
+  box-shadow: var(--shadow-2);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: var(--brand-800);
+  border-color: var(--brand-800);
+  box-shadow: none;
+  transform: translateY(1px);
+}
+
+.btn-outline {
+  background: transparent;
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: var(--ui-tint-brand);
+  border-color: var(--brand-600);
+  color: var(--text-brand);
+}
+
+.btn-outline:active:not(:disabled) {
+  background: color-mix(in srgb, var(--brand-600) 18%, transparent);
+  transform: translateY(1px);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--ui-hover-veil);
+  color: var(--text);
+}
+
+.btn-ghost:active:not(:disabled) {
+  background: var(--ui-active-veil);
+  transform: translateY(1px);
+}
+
+.btn-danger {
+  background: var(--danger-600);
+  border-color: var(--danger-600);
+  color: var(--gray-0);
+  box-shadow: var(--shadow-1);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger-700);
+  border-color: var(--danger-700);
+  box-shadow: var(--shadow-2);
+}
+
+.btn-danger:active:not(:disabled) {
+  background: color-mix(in srgb, var(--danger-700) 80%, var(--gray-950));
+  border-color: transparent;
+  box-shadow: none;
+  transform: translateY(1px);
+}
+
+/* ---------------- 尺寸 ---------------- */
+
+.btn-sm {
+  --btn-h: 32px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius-xs);
+  font-size: var(--fs-sm);
+}
+
+/* 32px 的视觉高度靠透明伪元素把命中区补到 40px（上下各 4px），
+   这样工具栏能排得更密，触屏又不会点空 */
+.btn-sm::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+.btn-lg {
+  --btn-h: 48px;
+  padding: 0 var(--sp-6);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-lg);
+}
+
+.btn-block {
+  display: flex;
+  width: 100%;
+}
+
+/* ---------------- 图标按钮 ---------------- */
+
+.btn-icon,
+.btn-icon-only {
+  width: var(--btn-h);
+  padding: 0;
+  gap: 0;
+}
+
+.btn-icon > svg,
+.btn-icon-only > svg {
+  width: 1.25em;
+  height: 1.25em;
+}
+
+/* ---------------- 状态 ---------------- */
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.55;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* aria-disabled 用在 <a> 上时无法用 :disabled，靠 pointer-events 同时
+   关掉 hover/active（:hover 也不会再触发，视觉上不会"看起来能点"） */
+.btn[aria-disabled="true"] {
+  pointer-events: none;
+}
+
+/* 加载态：spinner 走 ::after，保持 DOM 干净；文字保留可读宽度，
+   避免按钮在 loading 前后抖动 */
+.btn.is-loading,
+.btn[aria-busy="true"] {
+  cursor: progress;
+  pointer-events: none;
+}
+
+.btn.is-loading::after,
+.btn[aria-busy="true"]::after {
+  content: "";
+  width: 1em;
+  height: 1em;
+  flex: none;
+  border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  border-radius: var(--radius-circle);
+  animation: ui-spin 700ms linear infinite;
+}
+
+/* ============================================================================
+ * 4. 徽章 Badge
+ * --------------------------------------------------------------------------
+ *   <span class="badge badge-success">正常运行</span>
+ *   <span class="badge badge-warn badge-pill"><i class="badge-dot"></i>性能下降</span>
+ * ========================================================================== */
+
+.badge {
+  --badge-fg: var(--ui-fg-neutral);
+  --badge-bg: var(--ui-tint-neutral);
+  --badge-line: var(--ui-line-neutral);
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: 22px;
+  padding: 1px var(--sp-2);
+  border: 1px solid var(--badge-line);
+  border-radius: var(--radius-xs);
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  font-family: var(--font-sans);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  line-height: 1.5;
+  letter-spacing: var(--tracking-wide);
+  white-space: nowrap;
+  vertical-align: middle;
+  text-decoration: none;
+}
+
+.badge-pill {
+  padding-inline: var(--sp-3);
+  border-radius: var(--radius-pill);
+}
+
+.badge-brand   { --badge-fg: var(--ui-fg-brand);   --badge-bg: var(--ui-tint-brand);   --badge-line: var(--ui-line-brand); }
+.badge-success { --badge-fg: var(--ui-fg-success); --badge-bg: var(--ui-tint-success); --badge-line: var(--ui-line-success); }
+.badge-warn    { --badge-fg: var(--ui-fg-warn);    --badge-bg: var(--ui-tint-warn);    --badge-line: var(--ui-line-warn); }
+.badge-danger  { --badge-fg: var(--ui-fg-danger);  --badge-bg: var(--ui-tint-danger);  --badge-line: var(--ui-line-danger); }
+.badge-info    { --badge-fg: var(--ui-fg-info);    --badge-bg: var(--ui-tint-info);    --badge-line: var(--ui-line-info); }
+
+/* 状态点：颜色跟随徽章前景色，不额外定义一套色板 */
+.badge-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: var(--radius-circle);
+  background: currentColor;
+}
+
+/* ============================================================================
+ * 5. 卡片 Card
+ * --------------------------------------------------------------------------
+ *   <article class="card">
+ *     <header class="card-header"><h3>标题</h3><button class="btn btn-ghost btn-sm">更多</button></header>
+ *     <div class="card-body">…</div>
+ *     <footer class="card-footer"><button class="btn btn-primary">确定</button></footer>
+ *   </article>
+ * ========================================================================== */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+  color: var(--text);
+}
+
+/* 头部/底部单独圆角：卡片本体不开 overflow:hidden，
+   否则卡片里的 tooltip、下拉菜单、粘性表头都会被裁掉 */
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-6);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.card-header > :where(h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-snug);
+  color: var(--text-strong);
+}
+
+.card-header > :where(p, small) {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.card-body {
+  min-width: 0;
+  padding: var(--sp-6);
+}
+
+/* 让卡片内的段落自己撑满，避免每个使用方都写一遍 */
+.card-body > :first-child { margin-top: 0; }
+.card-body > :last-child { margin-bottom: 0; }
+
+.card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-6);
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+/* 可点击卡片：整体抬升。触屏没有 hover，用 hover:hover 限定，
+   否则 iOS 上点过之后卡片会一直悬着 */
+.card-hover {
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out);
+}
+
+.card-hover[href],
+a.card-hover {
+  text-decoration: none;
+  color: inherit;
+}
+
+@media (hover: hover) {
+  .card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-2);
+    border-color: var(--border-strong);
+  }
+}
+
+.card-hover:active {
+  transform: translateY(0);
+}
+
+/* ============================================================================
+ * 6. 表单 Form
+ * --------------------------------------------------------------------------
+ *   <div class="field">
+ *     <label class="field-label" for="name">服务器名称<span class="field-required">*</span></label>
+ *     <input class="input" id="name" name="name" aria-describedby="name-hint">
+ *     <p class="field-hint" id="name-hint">2–16 个字符</p>
+ *     <p class="field-error" role="alert">名称已被占用</p>
+ *   </div>
+ * 出错时给 .field 加 .is-invalid（或给控件加 aria-invalid="true"）。
+ * ========================================================================== */
+
+.input,
+.textarea,
+.select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ui-control-h);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-elevated);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: var(--lh-snug);
+  transition:
+    border-color var(--dur-fast) var(--ease-in-out),
+    box-shadow var(--dur-fast) var(--ease-in-out),
+    background-color var(--dur-fast) var(--ease-in-out);
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--text-subtle);
+  opacity: 1;
+}
+
+.input:hover:not(:disabled):not(:focus),
+.textarea:hover:not(:disabled):not(:focus),
+.select:hover:not(:disabled):not(:focus) {
+  border-color: var(--text-subtle);
+}
+
+/* 表单控件用 :focus（不是 :focus-visible）：鼠标点进来也必须看得出当前字段，
+   否则一屏十几个输入框时分不清光标在哪。
+   --ui-field-focus / --ui-field-ring 刻意不在这里声明，而是靠继承拿到：
+   .field.is-invalid 声明在祖先上，元素自身的声明会盖掉继承值，那样出错态就失效了 */
+.input:focus,
+.input:focus-visible,
+.textarea:focus,
+.textarea:focus-visible,
+.select:focus,
+.select:focus-visible {
+  outline: none;
+  border-color: var(--ui-field-focus, var(--brand-600));
+  box-shadow: 0 0 0 3px var(--ui-field-ring, var(--ui-ring-brand));
+}
+
+.input:disabled,
+.textarea:disabled,
+.select:disabled {
+  background: var(--bg-muted);
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+.input[readonly],
+.textarea[readonly] {
+  background: var(--bg-subtle);
+}
+
+.textarea {
+  display: block;
+  min-height: 96px;
+  padding: var(--sp-2) var(--sp-3);
+  line-height: var(--lh-base);
+  resize: vertical;
+}
+
+/* select 的箭头用两个 5×5 的渐变方块拼出来：
+   不依赖背景图、不写死颜色（currentColor 跟随文字色，禁用态自动变淡） */
+.select {
+  padding-right: 40px;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right 18px center,
+    right 13px center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.select:disabled {
+  cursor: not-allowed;
+}
+
+/* 多选：高度交给内容，去掉箭头 */
+.select[multiple],
+.select[size] {
+  padding-right: var(--sp-3);
+  background-image: none;
+  cursor: default;
+}
+
+/* ---------------- 复选框 / 单选框 ---------------- */
+
+/* .check 是「控件 + 文字」的一行，把命中区撑到 40px；
+   只有 18px 的方块本身是很难点中的 */
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--ui-control-h);
+  padding-right: var(--sp-1);
+  color: var(--text);
+  font-size: var(--fs-md);
+  line-height: var(--lh-snug);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.check > input {
+  flex: none;
+}
+
+.check:has(> input:disabled) {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.checkbox,
+.radio {
+  display: inline-grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-elevated);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-in-out),
+    border-color var(--dur-fast) var(--ease-in-out),
+    box-shadow var(--dur-fast) var(--ease-in-out);
+}
+
+.radio {
+  border-radius: var(--radius-circle);
+}
+
+.checkbox:hover:not(:disabled),
+.radio:hover:not(:disabled) {
+  border-color: var(--text-subtle);
+}
+
+/* 勾/点用伪元素画：即使某个浏览器不渲染伪元素，勾选态本身还有
+   "实心填充 + 白字"的对比，状态依然可辨 */
+.checkbox::before {
+  content: "";
+  width: 4px;
+  height: 8px;
+  border-right: 2px solid var(--gray-0);
+  border-bottom: 2px solid var(--gray-0);
+  transform: translateY(-1px) rotate(45deg) scale(0);
+  transform-origin: center;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.radio::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-circle);
+  background: var(--gray-0);
+  transform: scale(0);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.checkbox:checked,
+.radio:checked,
+.checkbox:indeterminate {
+  background-color: var(--brand-600);
+  border-color: var(--brand-600);
+}
+
+.checkbox:checked::before,
+.radio:checked::before {
+  transform: translateY(-1px) rotate(45deg) scale(1);
+}
+
+.radio:checked::before {
+  transform: scale(1);
+}
+
+/* 半选（全选父项）：用一条横杠，避免和"已勾选"混淆 */
+.checkbox:indeterminate::before {
+  width: 9px;
+  height: 2px;
+  border: 0;
+  border-radius: 1px;
+  background: var(--gray-0);
+  transform: none;
+}
+
+.checkbox:disabled,
+.radio:disabled {
+  background-color: var(--bg-muted);
+  border-color: var(--border);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.checkbox:disabled:checked,
+.checkbox:disabled:indeterminate,
+.radio:disabled:checked {
+  background-color: var(--text-subtle);
+  border-color: var(--text-subtle);
+}
+
+/* ---------------- 开关 ---------------- */
+
+/* 滑块用 radial-gradient 画而不是伪元素：这是纯 background 方案，
+   任何浏览器都能渲染，也省掉一个会跟 ::before 抢位置的层 */
+.switch {
+  --switch-w: 44px;
+  --switch-h: 24px;
+  --switch-pad: 4px;
+  --switch-knob: 16px;
+
+  position: relative;
+  flex: none;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--border-strong);
+  background-image: radial-gradient(circle at center, var(--gray-0) 0 8px, transparent 8px);
+  background-repeat: no-repeat;
+  background-size: var(--switch-knob) var(--switch-knob);
+  background-position: var(--switch-pad) 50%;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-base) var(--ease-in-out),
+    background-position var(--dur-base) var(--ease-out);
+}
+
+.switch:checked {
+  background-color: var(--brand-600);
+  background-position: calc(100% - var(--switch-pad) - var(--switch-knob)) 50%;
+}
+
+.switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* 24px 的开关靠透明伪元素补到 40px 命中区 */
+.switch::after {
+  content: "";
+  position: absolute;
+  inset: -8px -2px;
+}
+
+/* ---------------- 字段容器 ---------------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-snug);
+  color: var(--text);
+}
+
+.field-required {
+  color: var(--ui-fg-danger);
+  font-weight: var(--fw-semibold);
+}
+
+.field-hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-muted);
+}
+
+/* 错误文案默认不占位，避免空 <p> 撑出间隙 */
+.field-error {
+  display: none;
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--ui-fg-danger);
+}
+
+.field.is-invalid .field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-1);
+}
+
+.field.is-invalid {
+  --ui-field-focus: var(--ui-focus-danger);
+  --ui-field-ring: var(--ui-ring-danger);
+}
+
+.field.is-invalid .input,
+.field.is-invalid .textarea,
+.field.is-invalid .select {
+  border-color: var(--danger-600);
+}
+
+/* 只用 aria-invalid 驱动的写法也要生效（表单校验库通常只改这个属性） */
+.input[aria-invalid="true"],
+.textarea[aria-invalid="true"],
+.select[aria-invalid="true"] {
+  --ui-field-focus: var(--ui-focus-danger);
+  --ui-field-ring: var(--ui-ring-danger);
+
+  border-color: var(--danger-600);
+}
+
+/* 并排字段：窄屏自动折成一列 */
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+/* ============================================================================
+ * 7. 表格 Table
+ * --------------------------------------------------------------------------
+ *   <div class="table-wrap">
+ *     <table class="table">
+ *       <caption>…</caption>
+ *       <thead><tr><th scope="col">组件</th><th scope="col" class="table-num">延迟</th></tr></thead>
+ *       <tbody>…</tbody>
+ *     </table>
+ *   </div>
+ * 空数据：<tr class="table-empty"><td colspan="4">暂无数据</td></tr>
+ * ========================================================================== */
+
+/* 表格自己横向滚动，不把整页撑宽；外层再套 .table-wrap-scroll 才会纵向吸附表头 */
+.table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-wrap-scroll {
+  max-height: var(--table-max-h, 480px);
+  overflow-y: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  text-align: left;
+}
+
+.table caption {
+  caption-side: bottom;
+  padding: var(--sp-2) var(--sp-4);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  text-align: left;
+}
+
+.table th,
+.table td {
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-wide);
+  white-space: nowrap;
+}
+
+.table tbody tr:last-child th,
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+
+.table tbody tr:hover {
+  background: var(--bg-muted);
+}
+
+/* 行本身可点（整行跳转，或行内的按钮/链接）时的键盘焦点 */
+.table tbody tr:focus-visible,
+.table tbody tr:focus-within {
+  outline: var(--ui-ring-w) solid var(--ui-focus);
+  outline-offset: -2px;
+}
+
+/* 数字列：等宽数字，右对齐，刷新时不左右抖 */
+.table-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-compact {
+  font-size: var(--fs-xs);
+}
+
+.table-compact th,
+.table-compact td {
+  padding: var(--sp-2) var(--sp-3);
+}
+
+/* 空态：不吃斑马纹，也不吃 hover。
+   行悬停规则在前、这里在后，同特异性靠顺序取胜，不需要提高权重 */
+.table tbody tr.table-empty,
+.table tbody tr.table-empty:hover {
+  background: transparent;
+}
+
+.table tbody tr.table-empty > td {
+  padding: var(--sp-10) var(--sp-4);
+  color: var(--text-muted);
+  text-align: center;
+  border-bottom: 0;
+}
+
+/* 排序表头（后台列表）：箭头由 aria-sort 驱动，不用额外 DOM */
+.table th[aria-sort] {
+  cursor: pointer;
+}
+
+.table th[aria-sort]::after {
+  content: "";
+  display: inline-block;
+  width: 0;
+  height: 0;
+  margin-left: var(--sp-1);
+  vertical-align: middle;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+}
+
+.table th[aria-sort="ascending"]::after {
+  border-bottom: 5px solid currentColor;
+}
+
+.table th[aria-sort="descending"]::after {
+  border-top: 5px solid currentColor;
+}
+
+/* ============================================================================
+ * 8. 标签页 Tabs
+ * --------------------------------------------------------------------------
+ *   <div class="tabs" role="tablist" aria-label="状态视图">
+ *     <button class="tab" role="tab" id="t1" aria-selected="true"
+ *             aria-controls="p1" tabindex="0">概览</button>
+ *     <button class="tab" role="tab" id="t2" aria-selected="false"
+ *             aria-controls="p2" tabindex="-1">事件</button>
+ *   </div>
+ *   <div class="tab-panel" role="tabpanel" id="p1" aria-labelledby="t1">…</div>
+ * 胶囊式：把容器写成 class="tabs tabs-pills"（.tabs-pills 只覆盖外观，
+ * 横向滚动/间距等基础行为仍由 .tabs 提供）。
+ * 键盘左右切换由 JS 负责（roving tabindex），这里只负责焦点可见。
+ * ========================================================================== */
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  border-bottom: 1px solid var(--border);
+  /* 窄屏放不下时横向滚动，不换行——换行会让下划线指示器错位 */
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: none;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-in-out),
+    background-color var(--dur-fast) var(--ease-in-out);
+}
+
+.tab > svg {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+}
+
+/* 下划线指示器：用 transform 缩放而不是改宽度，动画不会触发重排。
+   容器有 overflow-x:auto 会裁掉溢出部分，所以贴底而不是压到边框上 */
+.tab::after {
+  content: "";
+  position: absolute;
+  left: var(--sp-2);
+  right: var(--sp-2);
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--brand-600);
+  transform: scaleX(0);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.tab:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--ui-hover-veil);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--text-brand);
+}
+
+.tab[aria-selected="true"]::after {
+  transform: scaleX(1);
+}
+
+.tab:disabled,
+.tab[aria-disabled="true"] {
+  color: var(--text-subtle);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.tab:disabled::after,
+.tab[aria-disabled="true"]::after {
+  display: none;
+}
+
+/* ---------------- 胶囊式 ---------------- */
+
+.tabs-pills {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  padding: var(--sp-1);
+  gap: var(--sp-1);
+  border-bottom: 0;
+  border-radius: var(--radius-pill);
+  background: var(--bg-muted);
+}
+
+.tabs-pills .tab {
+  min-height: 36px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-sm);
+}
+
+.tabs-pills .tab::after {
+  display: none;
+}
+
+.tabs-pills .tab[aria-selected="true"] {
+  background: var(--surface-card);
+  color: var(--text);
+  box-shadow: var(--shadow-1);
+}
+
+.tab-panel:focus-visible {
+  outline: var(--ui-ring-w) solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+/* ============================================================================
+ * 9. 面包屑 / 分页
+ * ========================================================================== */
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.breadcrumb li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  max-width: 240px;
+}
+
+/* 分隔符画在 li 上：链接本身可以是任意元素，不用为分隔符加标签 */
+.breadcrumb li + li::before {
+  content: "/";
+  flex: none;
+  color: var(--text-subtle);
+  font-size: var(--fs-xs);
+}
+
+.breadcrumb a,
+.breadcrumb span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.breadcrumb a {
+  padding: 2px 4px;
+  border-radius: var(--radius-xs);
+  color: inherit;
+  text-decoration: none;
+  transition: color var(--dur-fast) var(--ease-in-out),
+              background-color var(--dur-fast) var(--ease-in-out);
+}
+
+.breadcrumb a:hover {
+  color: var(--text);
+  background: var(--ui-hover-veil);
+}
+
+.breadcrumb [aria-current="page"] {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+/* ---------------- 分页 ---------------- */
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-in-out),
+    border-color var(--dur-fast) var(--ease-in-out),
+    color var(--dur-fast) var(--ease-in-out);
+}
+
+.page-link:hover:not([aria-disabled="true"]):not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.page-link:active:not([aria-disabled="true"]):not(:disabled) {
+  transform: translateY(1px);
+}
+
+.page-link[aria-current="page"],
+.page-item.is-active .page-link {
+  background: var(--brand-600);
+  border-color: var(--brand-600);
+  color: var(--gray-0);
+  font-weight: var(--fw-semibold);
+}
+
+.page-link:disabled,
+.page-link[aria-disabled="true"],
+.page-item.is-disabled .page-link {
+  color: var(--text-subtle);
+  background: transparent;
+  border-color: var(--border-subtle);
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.page-link > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* 省略号不是按钮，不占 40px 的视觉重量 */
+.page-ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 40px;
+  color: var(--text-subtle);
+  font-size: var(--fs-sm);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 「第 1 / 20 页」之类的说明，靠右对齐 */
+.page-meta {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+ * 10. 头像 Avatar
+ * --------------------------------------------------------------------------
+ *   <span class="avatar"><img src="…" alt=""></span>
+ *   <span class="avatar">MC</span>                        ← 首字母兜底
+ *   <span class="avatar-group">
+ *     <span class="avatar">A</span><span class="avatar">B</span>
+ *     <span class="avatar avatar-more">+5</span>
+ *   </span>
+ * ========================================================================== */
+
+.avatar {
+  --avatar-size: 40px;
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  border-radius: var(--radius-circle);
+  background: var(--bg-muted);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: calc(var(--avatar-size) * 0.38);
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+  letter-spacing: 0;
+  text-decoration: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 不用 overflow:hidden 裁圆：那样会把右下角的 .avatar-status 状态点
+   连同圆角一起切掉。改由图片自己继承圆角 */
+.avatar > img,
+.avatar-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.avatar-sm { --avatar-size: 28px; }
+.avatar-lg { --avatar-size: 48px; }
+.avatar-xl { --avatar-size: 64px; }
+
+.avatar-square {
+  border-radius: var(--radius-md);
+}
+
+/* 叠放：负边距 + 与底色同色的描边环，暗色下自动变成深色环 */
+.avatar-group {
+  display: inline-flex;
+  align-items: center;
+}
+
+.avatar-group > .avatar {
+  margin-left: calc(var(--sp-2) * -1);
+  box-shadow: 0 0 0 2px var(--surface-card);
+}
+
+.avatar-group > .avatar:first-child {
+  margin-left: 0;
+}
+
+.avatar-more {
+  background: var(--bg-muted);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+/* 在线状态点：颜色由页面用 --avatar-status-color 指定，默认用成功色 */
+.avatar-status {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 28%;
+  height: 28%;
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: var(--radius-circle);
+  background: var(--avatar-status-color, var(--status-ok));
+  box-shadow: 0 0 0 2px var(--surface-card);
+}
+
+/* ============================================================================
+ * 11. 分隔线 / Kbd / Tag / Chip
+ * ========================================================================== */
+
+.divider {
+  width: 100%;
+  height: 1px;
+  margin: var(--sp-5) 0;
+  border: 0;
+  background: var(--border);
+}
+
+/* 竖分隔线放在 flex 行里，靠 align-self 拉满父容器高度 */
+.divider-vertical {
+  width: 1px;
+  height: auto;
+  min-height: 1.5em;
+  align-self: stretch;
+  margin: 0 var(--sp-3);
+}
+
+/* 带文字的横分隔线：文字两侧各一条，靠 flex:1 自动分配 */
+.divider-text {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  height: auto;
+  margin: var(--sp-5) 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.divider-text::before,
+.divider-text::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* ---------------- Kbd ---------------- */
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.kbd-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* ---------------- Tag ---------------- */
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: 28px;
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  white-space: nowrap;
+  text-decoration: none;
+  vertical-align: middle;
+}
+
+.tag-remove,
+.chip-remove {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-right: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-circle);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-in-out),
+              color var(--dur-fast) var(--ease-in-out);
+}
+
+.tag-remove > svg,
+.chip-remove > svg {
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+.tag-remove:hover,
+.chip-remove:hover {
+  background: var(--ui-active-veil);
+  color: var(--text);
+}
+
+/* 密集标签里的删除按钮：40px 会压到相邻标签上，这里取 32px 折中 */
+.tag-remove::before,
+.chip-remove::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+/* ---------------- Chip ---------------- */
+
+/* 可点选的过滤片：<button class="chip is-active">生存服</button> */
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 32px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-card);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-in-out),
+    border-color var(--dur-fast) var(--ease-in-out),
+    color var(--dur-fast) var(--ease-in-out);
+}
+
+/* 32px → 40px 命中区 */
+.chip::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+.chip > svg,
+.chip-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.chip > .avatar {
+  --avatar-size: 22px;
+  margin-left: calc(var(--sp-2) * -1);
+}
+
+.chip:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.chip.is-active,
+.chip[aria-pressed="true"],
+.chip[aria-selected="true"] {
+  background: var(--ui-tint-brand);
+  border-color: var(--ui-line-brand);
+  color: var(--text-brand);
+}
+
+.chip:disabled,
+.chip[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* ============================================================================
+ * 12. 骨架屏 Skeleton
+ * --------------------------------------------------------------------------
+ * 容器写 aria-busy="true"，骨架节点写 aria-hidden="true"：
+ * 读屏用户听到"加载中"，视觉用户看到占位块。
+ *   <div class="skeleton skeleton-text"></div>
+ *   <div class="skeleton skeleton-block" style="height:180px"></div>
+ *   <div class="skeleton skeleton-avatar"></div>
+ * ========================================================================== */
+
+.skeleton {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-sm);
+  background-color: var(--ui-skeleton-base);
+  background-image: linear-gradient(
+    90deg,
+    transparent 25%,
+    var(--ui-skeleton-hi) 37%,
+    transparent 63%
+  );
+  background-size: 400% 100%;
+  background-repeat: no-repeat;
+  animation: ui-skeleton-shimmer 1.4s var(--ease-in-out) infinite;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.skeleton-text {
+  height: 0.85em;
+  margin: 0;
+  border-radius: var(--radius-xs);
+}
+
+.skeleton-text + .skeleton-text {
+  margin-top: 0.6em;
+}
+
+/* 最后一行短一截，视觉上更像一段被截断的正文 */
+.skeleton-text:last-child:not(:only-child) {
+  width: 62%;
+}
+
+.skeleton-block {
+  min-height: 80px;
+  border-radius: var(--radius-md);
+}
+
+.skeleton-circle {
+  border-radius: var(--radius-circle);
+}
+
+.skeleton-avatar {
+  width: var(--avatar-size, 40px);
+  height: var(--avatar-size, 40px);
+  border-radius: var(--radius-circle);
+}
+
+/* ============================================================================
+ * 13. 进度 Progress（条 + 环）
+ * --------------------------------------------------------------------------
+ * 条：<div class="progress" role="progressbar" aria-valuenow="42"
+ *           aria-valuemin="0" aria-valuemax="100">
+ *       <div class="progress-bar" style="--value:42"></div>
+ *     </div>
+ * 环：<div class="progress-ring" style="--value:72">
+ *       <span class="progress-ring-label">72%</span>
+ *     </div>
+ * --value 必须是 0–100 的纯数字（不要带 %），百分比由样式自己乘。
+ * ========================================================================== */
+
+.progress {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--bg-muted);
+}
+
+.progress-bar {
+  width: calc(var(--value, 0) * 1%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-600);
+  transition: width var(--dur-slow) var(--ease-out);
+}
+
+.progress-sm { height: 4px; }
+.progress-lg { height: 12px; }
+
+.progress-success .progress-bar { background: var(--success-600); }
+.progress-warn .progress-bar { background: var(--accent-500); }
+.progress-danger .progress-bar { background: var(--danger-600); }
+
+/* 不确定进度：条宽度固定，靠位移循环，不假装知道百分比 */
+.progress.is-indeterminate .progress-bar {
+  width: 40%;
+  animation: ui-progress-slide 1.4s var(--ease-in-out) infinite;
+}
+
+/* ---------------- 环形 ---------------- */
+
+.progress-ring {
+  --ring-size: 64px;
+  --ring-thickness: 8px;
+
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--ring-size);
+  height: var(--ring-size);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 圆环画在伪元素上：如果直接给 .progress-ring 加 mask，
+   里面的百分比文字会一起被挖空 */
+.progress-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-circle);
+  background: conic-gradient(
+    var(--ring-color, var(--brand-600)) calc(var(--value, 0) * 1%),
+    var(--bg-muted) 0
+  );
+  -webkit-mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - var(--ring-thickness)),
+    currentColor calc(100% - var(--ring-thickness))
+  );
+  mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - var(--ring-thickness)),
+    currentColor calc(100% - var(--ring-thickness))
+  );
+}
+
+.progress-ring > * {
+  position: relative;
+  z-index: 1;
+}
+
+.progress-ring-label {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+}
+
+.progress-ring-sm { --ring-size: 44px; --ring-thickness: 6px; }
+.progress-ring-lg { --ring-size: 96px; --ring-thickness: 10px; }
+
+.progress-ring-success { --ring-color: var(--success-600); }
+.progress-ring-warn    { --ring-color: var(--accent-500); }
+.progress-ring-danger  { --ring-color: var(--danger-600); }
+
+/* ============================================================================
+ * 14. 空状态 Empty state
+ * --------------------------------------------------------------------------
+ *   <div class="empty-state">
+ *     <span class="empty-state-icon"><svg…/></span>
+ *     <p class="empty-state-title">暂无事件</p>
+ *     <p class="empty-state-desc">最近 90 天没有发生过影响服务的事件。</p>
+ *     <div class="empty-state-actions"><button class="btn btn-outline btn-sm">刷新</button></div>
+ *   </div>
+ * ========================================================================== */
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: var(--sp-12) var(--sp-6);
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.empty-state-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: var(--sp-1);
+  border-radius: var(--radius-lg);
+  background: var(--bg-muted);
+  color: var(--text-subtle);
+}
+
+.empty-state-icon > svg {
+  width: 28px;
+  height: 28px;
+}
+
+.empty-state-title {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-snug);
+}
+
+.empty-state-desc {
+  margin: 0;
+  max-width: 42ch;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-base);
+}
+
+.empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.empty-state-sm {
+  gap: var(--sp-1);
+  padding: var(--sp-6) var(--sp-4);
+}
+
+.empty-state-sm .empty-state-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+}
+
+.empty-state-sm .empty-state-icon > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.empty-state-sm .empty-state-title {
+  font-size: var(--fs-md);
+}
+
+/* ============================================================================
+ * 15. 提示气泡 Tooltip（纯 CSS，data-tooltip 属性驱动）
+ * --------------------------------------------------------------------------
+ *   <button class="btn btn-ghost" data-tooltip="复制链接" aria-label="复制链接">…</button>
+ *   <span data-tooltip="2026-11-01 可用率 99.98%" data-tooltip-pos="bottom">…</span>
+ *
+ * 三个必须知道的限制（都不是本文件能解决的）：
+ *   - 祖先有 overflow:hidden / auto 时气泡会被裁掉 —— 需要浮层的场景请用
+ *     overlays.css 的 .dropdown 或 .menu。
+ *   - 气泡不参与无障碍树，纯装饰；控件本身必须另有 aria-label 或可见文字。
+ *   - disabled 的表单控件在部分浏览器里不派发鼠标事件，hover 不出气泡，
+ *     需要提示时把控件包进一个带 data-tooltip 的 span 里。
+ * ========================================================================== */
+
+[data-tooltip] {
+  position: relative;
+}
+
+[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: var(--z-toast);
+  left: 50%;
+  bottom: calc(100% + 8px);
+  width: max-content;
+  max-width: 260px;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-xs);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+  font-family: var(--font-sans);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-normal);
+  line-height: var(--lh-snug);
+  letter-spacing: 0;
+  text-align: center;
+  text-transform: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow-2);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 4px);
+  transition:
+    opacity var(--dur-fast) var(--ease-in-out),
+    transform var(--dur-fast) var(--ease-out),
+    visibility var(--dur-fast) linear;
+}
+
+[data-tooltip]:hover::after,
+[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+/* ---- 方位变体 ---- */
+
+[data-tooltip-pos="bottom"]::after {
+  top: calc(100% + 8px);
+  bottom: auto;
+  transform: translate(-50%, -4px);
+}
+
+[data-tooltip-pos="bottom"]:hover::after,
+[data-tooltip-pos="bottom"]:focus-visible::after {
+  transform: translate(-50%, 0);
+}
+
+[data-tooltip-pos="right"]::after {
+  left: calc(100% + 8px);
+  bottom: auto;
+  top: 50%;
+  transform: translate(-4px, -50%);
+}
+
+[data-tooltip-pos="right"]:hover::after,
+[data-tooltip-pos="right"]:focus-visible::after {
+  transform: translate(0, -50%);
+}
+
+[data-tooltip-pos="left"]::after {
+  left: auto;
+  right: calc(100% + 8px);
+  bottom: auto;
+  top: 50%;
+  transform: translate(4px, -50%);
+}
+
+[data-tooltip-pos="left"]:hover::after,
+[data-tooltip-pos="left"]:focus-visible::after {
+  transform: translate(0, -50%);
+}
+
+/* ============================================================================
+ * 16. 警告条 Alert
+ * --------------------------------------------------------------------------
+ *   <div class="alert alert-warn" role="status">
+ *     <span class="alert-icon"><svg…/></span>
+ *     <div class="alert-body">
+ *       <p class="alert-title">维护提醒</p>
+ *       <p class="alert-desc">今晚 23:00 起主服线例行维护，预计 30 分钟。</p>
+ *       <div class="alert-actions"><button class="btn btn-sm btn-outline">了解</button></div>
+ *     </div>
+ *     <button class="alert-close" aria-label="关闭">…</button>
+ *   </div>
+ * 语气只需换一个类：alert-info / alert-success / alert-warn / alert-danger。
+ * ========================================================================== */
+
+.alert {
+  --alert-fg: var(--ui-fg-info);
+  --alert-bg: var(--ui-tint-info);
+  --alert-line: var(--ui-line-info);
+
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--alert-line);
+  border-radius: var(--radius-md);
+  background: var(--alert-bg);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-base);
+}
+
+.alert-info    { --alert-fg: var(--ui-fg-info);    --alert-bg: var(--ui-tint-info);    --alert-line: var(--ui-line-info); }
+.alert-success { --alert-fg: var(--ui-fg-success); --alert-bg: var(--ui-tint-success); --alert-line: var(--ui-line-success); }
+.alert-warn    { --alert-fg: var(--ui-fg-warn);    --alert-bg: var(--ui-tint-warn);    --alert-line: var(--ui-line-warn); }
+.alert-danger  { --alert-fg: var(--ui-fg-danger);  --alert-bg: var(--ui-tint-danger);  --alert-line: var(--ui-line-danger); }
+
+.alert-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--alert-fg);
+}
+
+.alert-icon > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.alert-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.alert-title {
+  margin: 0;
+  color: var(--alert-fg);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-snug);
+}
+
+.alert-title + .alert-desc {
+  margin-top: var(--sp-1);
+}
+
+.alert-desc {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.alert-close {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: calc(var(--sp-1) * -1) calc(var(--sp-2) * -1) 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-in-out),
+              color var(--dur-fast) var(--ease-in-out);
+}
+
+.alert-close > svg {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+
+.alert-close:hover {
+  background: var(--ui-hover-veil);
+  color: var(--text);
+}
+
+/* 32px → 40px 命中区 */
+.alert-close::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+/* ============================================================================
+ * 17. 关键帧（全部 ui- 前缀，与 overlays.css 的 ov- / status.css 的 status- 区分）
+ * ========================================================================== */
+
+@keyframes ui-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ui-skeleton-shimmer {
+  from { background-position: 100% 50%; }
+  to { background-position: 0 50%; }
+}
+
+@keyframes ui-progress-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+
+/* ============================================================================
+ * 18. 响应式
+ * --------------------------------------------------------------------------
+ * 断点与 tokens.css 注释一致：sm 640 / md 768 / lg 1024 / xl 1280。
+ * 只调尺寸与排布，不改配色——配色由 token 负责，两个主题同时生效。
+ * ========================================================================== */
+
+@media (max-width: 640px) {
+  .card-header,
+  .card-footer {
+    padding: var(--sp-3) var(--sp-4);
+  }
+
+  .card-body {
+    padding: var(--sp-4);
+  }
+
+  .empty-state {
+    padding: var(--sp-8) var(--sp-4);
+  }
+
+  /* 卡片底部按钮在窄屏上堆叠并占满，避免两个窄按钮挤在一起 */
+  .card-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .card-footer > .btn {
+    width: 100%;
+  }
+
+  /* 分页说明换行后不再强制靠右 */
+  .page-meta {
+    flex: 1 1 100%;
+    margin-left: 0;
+    text-align: center;
+  }
+
+  .field-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  /* 太窄时图标按钮退回等宽方形，避免一排按钮被挤压变形 */
+  .btn-icon,
+  .btn-icon-only {
+    width: var(--btn-h);
+  }
+
+  .tabs-pills {
+    width: 100%;
+  }
+
+  .tabs-pills .tab {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .alert {
+    padding: var(--sp-3);
+    gap: var(--sp-2);
+  }
+}
+
+/* ============================================================================
+ * 19. 减少动效 / 打印
+ * ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  /* 骨架屏的流光和不确定进度条的循环位移都关掉：
+     两者都是纯装饰，静态色块同样表达"内容未到" */
+  .skeleton {
+    background-image: none;
+    animation: none;
+  }
+
+  .progress.is-indeterminate .progress-bar {
+    width: 100%;
+    opacity: 0.6;
+    animation: none;
+  }
+
+  .btn.is-loading::after,
+  .btn[aria-busy="true"]::after {
+    animation-duration: 2.4s;
+  }
+
+  .card-hover:hover,
+  .btn:active,
+  .page-link:active,
+  .tab::after,
+  .progress-bar,
+  [data-tooltip]::after {
+    transition: none;
+  }
+
+  .card-hover:hover {
+    transform: none;
+  }
+}
+
+@media print {
+  /* 交互控件在纸上没有意义：按钮/标签页/分页/提示气泡一律不打印 */
+  .btn.is-loading::after,
+  .btn[aria-busy="true"]::after,
+  .tabs,
+  .pagination,
+  .skeleton,
+  [data-tooltip]::after {
+    display: none;
+  }
+
+  .card {
+    box-shadow: none;
+    border: 1px solid var(--border);
+  }
+
+  .table thead th {
+    position: static;
+    background: transparent;
+  }
+
+  .table tbody tr:nth-child(even) {
+    background: transparent;
+  }
+}

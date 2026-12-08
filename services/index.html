@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <!--
+    星河 NEWWORK 服务状态明细页（web/services/index.html）· 静态骨架
+    ============================================================================
+    对照 cloudflarestatus.com/services：按分组列出每个组件的名称、状态、延迟与
+    今日 / 7 天 / 30 天 / 90 天可用率，点开行内展开 90 天柱条、响应时间折线与最近事件。
+
+    本文件只负责结构与语义；表格、搜索、筛选与展开区由
+    ../js/status/services-app.js 接管（该模块由状态页模块负责人编写）。
+
+    ── 标记契约（改 id / class 前请先同步 services-app.js）─────────────────────
+    工具条：   [data-role="search"]          搜索输入框（按组件名 / 描述 / 组件 id 过滤）
+               [data-role="filter"]          状态筛选（button.chip，aria-pressed 表示选中）
+                                             可选值：all | major_outage | partial_outage |
+                                             degraded_performance | under_maintenance
+               [data-role="filter-count"]    当前可见组件计数
+               [data-role="updated-time"]    最后更新时间 <time>
+               [data-role="refresh"]         手动刷新
+    表格：     #services-table              表头已静态渲染好（共 9 列），脚本只需清空并填充
+                                             tbody[data-role="services-body"]：
+                                             ├ tr.services-table__group-row   分组标题行
+                                             │        tr.component-row[data-status][aria-expanded][aria-controls]
+                                             │        tr > td[colspan="9"][data-role="detail-cell"] > .component-detail
+                                             └ 展开区的 id 约定为 "detail-<组件 id>"
+    播报区：   #services-announcer          sr-only 的 aria-live，脚本写入「已刷新 / 筛选结果」等一句话
+    ──────────────────────────────────────────────────────────────────────────
+
+    展开区的两个图不要自己画：
+      · 90 天柱条 → status/uptime-bars.js 的 renderUptimeBars(history)（返回 .uptime-bars-block）
+      · 响应时间 → status/graph.js 的 renderLineChart(canvas, series)（调用方先建 <canvas>）
+    两份都是现成的模块，页面侧只需要给容器。
+
+    为什么工具条是静态 HTML 而不是脚本生成：搜索与筛选在数据到达之前就应该可用，
+    而且它们带表单语义（label / aria-controls），写在标记里比在脚本里拼更不容易错。
+    脚本只需要接管值变化与 aria-pressed 状态。
+  -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <title>服务状态明细 — 星河 NEWWORK</title>
+  <meta name="description" content="星河 NEWWORK 服务状态明细：逐个组件查看运行状态、响应延迟、今日 / 7 天 / 30 天 / 90 天可用率，展开可看 90 天柱条与响应时间折线。">
+  <meta name="robots" content="index,follow">
+  <!-- 最终取值由 core/theme.js 改写成 --bg 的实际颜色，这里只是脚本执行前的浅色初值 -->
+  <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://www.tps.homes/services/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="星河 NEWWORK">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="服务状态明细 — 星河 NEWWORK">
+  <meta property="og:description" content="逐个组件查看运行状态、延迟与 90 天可用率，展开可看柱条、响应时间折线与最近事件。">
+  <meta property="og:url" content="https://www.tps.homes/services/">
+
+  <!--
+    防闪烁主题脚本：必须早于任何样式表，且不能是 module（module 默认 defer，
+    等它跑起来页面已经画完一帧浅色了）。读写的键与数据形状必须与 core/storage.js 一致。
+  -->
+  <script>
+    (function () {
+      'use strict';
+      var resolved = 'light';
+      var pref = 'system';
+      try {
+        var raw = window.localStorage.getItem('xinghe:theme');
+        if (raw) {
+          var box = JSON.parse(raw);
+          pref = (box && typeof box === 'object' && 'v' in box) ? box.v : box;
+          // storage.js 的过期语义：过期即视为没存过
+          if (box && typeof box === 'object' && box.e && Date.now() > box.e) pref = 'system';
+        }
+      } catch (e) {
+        pref = 'system';
+      }
+      if (pref === 'light' || pref === 'dark') {
+        resolved = pref;
+      } else {
+        pref = 'system';
+        try {
+          if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) resolved = 'dark';
+        } catch (e) {
+          resolved = 'light';
+        }
+      }
+      var root = document.documentElement;
+      // data-theme 只写解析结果：tokens.css 仅认 light/dark，写 "system" 会让深色模式失效
+      root.setAttribute('data-theme', resolved);
+      root.setAttribute('data-theme-preference', pref);
+    })();
+  </script>
+
+  <!-- 样式表顺序即层叠顺序：令牌 → 基础 → 组件 → 浮层 → 页面 -->
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/overlays.css">
+  <link rel="stylesheet" href="../assets/css/status.css">
+
+  <!-- 导航与页脚不在本页加载的五个样式表里，就近补一份（放在最后才能稳定覆盖同名规则） -->
+  <style>
+    /* ========================================================================
+     * 0. 局部令牌（全部派生自 tokens.css，深色模式自动跟随）
+     * ====================================================================== */
+    :root {
+      --shell-maxw: var(--container-wide);
+      --shell-gutter: clamp(var(--sp-4), 3.4vw, var(--sp-8));
+      --shell-glass: color-mix(in srgb, var(--bg) 84%, transparent);
+      --shell-tint: color-mix(in srgb, var(--brand-600) 10%, var(--bg));
+    }
+
+    /* ========================================================================
+     * 1. 跳到主内容
+     * ====================================================================== */
+    .skip-link {
+      position: fixed;
+      top: var(--sp-2);
+      left: var(--sp-2);
+      z-index: calc(var(--z-toast) + 1);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--radius-sm);
+      background: var(--brand-600);
+      color: var(--gray-0);
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
+      text-decoration: none;
+      box-shadow: var(--shadow-2);
+      transform: translateY(calc(-100% - var(--sp-6)));
+      transition: transform var(--dur-fast) var(--ease-out);
+    }
+
+    .skip-link:focus,
+    .skip-link:focus-visible {
+      transform: translateY(0);
+    }
+
+    /* ========================================================================
+     * 2. 主区容器
+     * ====================================================================== */
+    .services-main {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-5);
+      padding-block: var(--sp-5) var(--sp-16);
+    }
+
+    @media (min-width: 768px) {
+      .services-main {
+        gap: var(--sp-6);
+        padding-block: var(--sp-8) var(--sp-20);
+      }
+    }
+
+    /* ========================================================================
+     * 3. 简化版站点导航
+     * ====================================================================== */
+    .site-nav {
+      position: sticky;
+      top: 0;
+      z-index: var(--z-nav);
+      background-color: var(--bg);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    @supports ((backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px))) {
+      .site-nav {
+        background-color: var(--shell-glass);
+        -webkit-backdrop-filter: saturate(180%) blur(14px);
+        backdrop-filter: saturate(180%) blur(14px);
+      }
+    }
+
+    .site-nav__inner {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-4);
+      width: 100%;
+      max-width: var(--shell-maxw);
+      min-height: var(--nav-h);
+      margin-inline: auto;
+      padding-inline: var(--shell-gutter);
+    }
+
+    .site-nav__brand {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-2);
+      flex: none;
+      min-width: 0;
+      border-radius: var(--radius-sm);
+      color: var(--text-strong);
+      text-decoration: none;
+    }
+
+    .site-nav__brand:hover {
+      color: var(--text-brand);
+      text-decoration: none;
+    }
+
+    .site-nav__mark {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      flex: none;
+      border-radius: var(--radius-sm);
+      background: var(--brand-600);
+      color: var(--gray-0);
+    }
+
+    .site-nav__mark svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .site-nav__name {
+      display: flex;
+      flex-direction: column;
+      font-size: var(--fs-md);
+      font-weight: var(--fw-bold);
+      line-height: var(--lh-tight);
+      letter-spacing: var(--tracking-tight);
+      white-space: nowrap;
+    }
+
+    .site-nav__name-sub {
+      font-size: var(--fs-2xs);
+      font-weight: var(--fw-normal);
+      letter-spacing: var(--tracking-wide);
+      color: var(--text-muted);
+    }
+
+    .site-nav nav {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .site-nav__menu {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-1);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      min-width: 0;
+    }
+
+    .site-nav__menu > li {
+      margin: 0;
+    }
+
+    .site-nav__link {
+      display: inline-flex;
+      align-items: center;
+      height: 36px;
+      padding-inline: var(--sp-3);
+      border-radius: var(--radius-sm);
+      color: var(--text-muted);
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
+      text-decoration: none;
+      white-space: nowrap;
+      transition: color var(--dur-fast) linear, background-color var(--dur-fast) linear;
+    }
+
+    .site-nav__link:hover {
+      color: var(--text);
+      background-color: var(--surface-hover);
+      text-decoration: none;
+    }
+
+    .site-nav__link[aria-current="page"] {
+      color: var(--text-brand);
+      background-color: var(--shell-tint);
+    }
+
+    .site-nav__actions {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      margin-inline-start: auto;
+      flex: none;
+    }
+
+    .site-nav__icon-btn {
+      display: inline-grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: none;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .site-nav__icon-btn:hover {
+      color: var(--text);
+      background-color: var(--surface-hover);
+    }
+
+    .site-nav__icon-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    /* ========================================================================
+     * 4. 页头与工具条
+     * ====================================================================== */
+    .services-head {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-2);
+      min-width: 0;
+    }
+
+    .services-head__title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(var(--fs-2xl), 3vw, var(--fs-4xl));
+      font-weight: var(--fw-black);
+      line-height: var(--lh-tight);
+      letter-spacing: var(--tracking-tight);
+      color: var(--text-strong);
+    }
+
+    .services-head__desc {
+      margin: 0;
+      max-width: 72ch;
+      font-size: var(--fs-md);
+      line-height: var(--lh-base);
+      color: var(--text-muted);
+    }
+
+    .services-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--sp-3);
+      padding: var(--sp-3) var(--sp-4);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface-card);
+      box-shadow: var(--shadow-1);
+      min-width: 0;
+    }
+
+    /* 搜索框：图标绝对定位在输入框内部左侧，输入框左侧留出图标宽度 */
+    .services-search {
+      position: relative;
+      flex: 1 1 260px;
+      min-width: 0;
+      max-width: 420px;
+    }
+
+    .services-search__icon {
+      position: absolute;
+      top: 50%;
+      left: var(--sp-3);
+      display: inline-flex;
+      width: 16px;
+      height: 16px;
+      transform: translateY(-50%);
+      color: var(--text-subtle);
+      pointer-events: none;
+    }
+
+    .services-search__icon svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .services-search .input {
+      padding-left: calc(var(--sp-3) + 16px + var(--sp-2));
+      /* 让浏览器自带的清除按钮（WebKit 的 ✕）不被圆角裁掉 */
+      padding-right: var(--sp-8);
+    }
+
+    /*
+     * 用 div[role=group] 而不是 fieldset：fieldset 的 legend 在 display:flex 下
+     * 会被浏览器单独排版（不在 flex 流里），几个内核表现不一致，这里不需要冒这个险。
+     */
+    .services-filters {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--sp-2);
+      min-width: 0;
+    }
+
+    .services-filters__label {
+      margin-inline-end: var(--sp-1);
+      font-size: var(--fs-xs);
+      font-weight: var(--fw-medium);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .services-toolbar__meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--sp-2) var(--sp-3);
+      margin-inline-start: auto;
+      font-size: var(--fs-xs);
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .services-toolbar__meta > p {
+      margin: 0;
+    }
+
+    /* ========================================================================
+     * 5. 表格区域补充
+     * ====================================================================== */
+    /* 表格右上方的小图例，说明柱条颜色分档（口径见 STATUS-MODEL §5） */
+    .services-legend {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--sp-2) var(--sp-4);
+      min-width: 0;
+    }
+
+    .services-legend__hint {
+      margin: 0;
+      font-size: var(--fs-xs);
+      color: var(--text-subtle);
+    }
+
+    /*
+     * 图例色块的四档可用率并不对应组件状态枚举，没法复用 status.css 的
+     * [data-status] → --st 映射，这里给 .legend__swatch 加修饰类。
+     * 必须写在 status.css 之后（本 <style> 在全部 <link> 之后）才能盖住兜底色。
+     */
+    .legend__swatch--warn { background-color: var(--status-warn); }
+    .legend__swatch--degraded { background-color: var(--status-degraded); }
+    .legend__swatch--down { background-color: var(--status-down); }
+    .legend__swatch--empty { background-color: var(--status-unknown-soft); }
+
+    /*
+     * 表格挂载点。
+     * 表头是静态的：列名不依赖接口数据，先渲染出来，数据到达前后不会跳版，
+     * 脚本只需要填 tbody（清空后按分组插入行）。
+     */
+    #services-table {
+      min-width: 0;
+    }
+
+    /* 加载行：骨架屏放在单元格里，避免出现「空表格」的错觉 */
+    .services-table__loading-row > td {
+      padding: var(--sp-4);
+    }
+
+    /* 展开区在表格里是一整行单元格：去掉单元格的内边距，让 .component-detail 自己控制留白 */
+    .services-table [data-role="detail-cell"] {
+      padding: 0;
+      border-bottom: 0;
+    }
+
+    /*
+     * status.css 给了 .services-table__col-action 56px（刚好放一个图标按钮），
+     * 「最近事件」这一列要放文字，需要单独给宽度。
+     */
+    .services-table__col-events {
+      width: 104px;
+    }
+
+    /* 展开箭头：脚本只切 aria-expanded，箭头自动转向（status.css 只管尺寸与配色） */
+    .services-table__action svg {
+      transition: transform var(--dur-base) var(--ease-out);
+    }
+
+    .services-table__action[aria-expanded="true"] svg {
+      transform: rotate(180deg);
+    }
+
+    /* ========================================================================
+     * 6. 页脚（类名与 site/footer.js 产出的结构保持一致）
+     * ====================================================================== */
+    .site-footer {
+      margin-top: var(--sp-16);
+      padding-block: var(--sp-12) var(--sp-6);
+      border-top: 1px solid var(--border);
+      background-color: var(--bg-subtle);
+    }
+
+    .site-footer__inner {
+      display: grid;
+      gap: var(--sp-8);
+      width: 100%;
+      max-width: var(--shell-maxw);
+      margin-inline: auto;
+      padding-inline: var(--shell-gutter);
+    }
+
+    .footer-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--sp-8);
+    }
+
+    .footer-brand {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-3);
+      min-width: 0;
+    }
+
+    .footer-brand__head {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-2);
+      color: var(--text-strong);
+      font-size: var(--fs-md);
+      font-weight: var(--fw-bold);
+      text-decoration: none;
+    }
+
+    .footer-brand__head:hover {
+      color: var(--text-brand);
+    }
+
+    .footer-brand__desc {
+      margin: 0;
+      max-width: 36ch;
+      font-size: var(--fs-sm);
+      line-height: var(--lh-base);
+      color: var(--text-muted);
+    }
+
+    .footer-col {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-3);
+      min-width: 0;
+    }
+
+    .footer-col__title {
+      margin: 0;
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-semibold);
+      letter-spacing: var(--tracking-wide);
+      color: var(--text-strong);
+    }
+
+    .footer-links {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-2);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .footer-links > li {
+      margin: 0;
+    }
+
+    .footer-links a {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-1);
+      font-size: var(--fs-sm);
+      line-height: var(--lh-snug);
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+
+    .footer-links a:hover {
+      color: var(--text-brand);
+    }
+
+    .footer-status {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-2);
+      align-self: flex-start;
+      padding: 4px var(--sp-3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-elevated);
+      color: var(--text-muted);
+      font-size: var(--fs-xs);
+      line-height: 1.6;
+      text-decoration: none;
+    }
+
+    .footer-status:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .footer-status__dot {
+      width: 7px;
+      height: 7px;
+      flex: none;
+      border-radius: var(--radius-circle);
+      background-color: var(--st, var(--status-unknown));
+    }
+
+    .footer-bottom {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-3) var(--sp-4);
+      padding-top: var(--sp-6);
+      border-top: 1px solid var(--border);
+      font-size: var(--fs-xs);
+      color: var(--text-muted);
+    }
+
+    .footer-copy {
+      margin: 0;
+      line-height: var(--lh-snug);
+    }
+
+    .footer-legal {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--sp-1) var(--sp-4);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .footer-legal > li {
+      margin: 0;
+    }
+
+    .footer-legal a {
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+
+    .footer-legal a:hover {
+      color: var(--text-brand);
+    }
+
+    .footer-compliance {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--sp-2);
+      width: 100%;
+      margin: 0;
+      padding-top: var(--sp-2);
+      font-size: var(--fs-xs);
+      line-height: var(--lh-base);
+      color: var(--text-subtle);
+    }
+
+    .footer-compliance svg {
+      flex: none;
+      width: 14px;
+      height: 14px;
+      margin-top: .25em;
+    }
+
+    /* ========================================================================
+     * 7. 响应式
+     * ====================================================================== */
+    @media (min-width: 768px) {
+      .footer-top {
+        grid-template-columns: minmax(220px, 1.5fr) repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    /* 窄屏下菜单横向滚动而不是折行：导航高度稳定在 --nav-h，否则表格吸顶会算错 */
+    @media (max-width: 767px) {
+      .site-nav__name-sub {
+        display: none;
+      }
+
+      .site-nav__menu {
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+      }
+
+      .site-nav__menu::-webkit-scrollbar {
+        display: none;
+      }
+
+      .site-nav__link {
+        padding-inline: var(--sp-2);
+      }
+
+      .services-toolbar {
+        padding: var(--sp-3);
+      }
+
+      .services-search {
+        max-width: none;
+      }
+
+      .services-toolbar__meta {
+        margin-inline-start: 0;
+        width: 100%;
+      }
+    }
+
+    @media (max-width: 479px) {
+      .site-nav__inner {
+        gap: var(--sp-2);
+      }
+
+      /* 品牌文字交给 aria-label，只留方块，把宽度让给导航链接 */
+      .site-nav__name {
+        display: none;
+      }
+
+      .site-nav__link {
+        font-size: var(--fs-xs);
+      }
+
+      /* chips 在极窄屏换行会撑高工具条，改成一行横向滚动 */
+      .services-filters {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        width: 100%;
+        padding-bottom: 2px;
+      }
+
+      .services-filters > .chip {
+        flex: none;
+      }
+
+      .footer-bottom {
+        justify-content: flex-start;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .skip-link {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+
+<body id="top" data-page="services">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <!-- 简化版导航：状态总览 / 服务明细 / 官网首页 / 皮肤站 + 主题切换 -->
+  <header class="site-nav no-print" id="site-nav" data-role="site-nav">
+    <div class="site-nav__inner">
+      <a class="site-nav__brand" href="../index.html" aria-label="星河 NEWWORK，返回官网首页">
+        <span class="site-nav__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+            <path d="m3.3 7 8.7 5 8.7-5"/>
+            <path d="M12 22V12"/>
+          </svg>
+        </span>
+        <span class="site-nav__name">
+          <span>星河 NEWWORK</span>
+          <span class="site-nav__name-sub">TLSTUDIO SERVICE STATUS</span>
+        </span>
+      </a>
+
+      <nav aria-label="站点导航">
+        <ul class="site-nav__menu">
+          <li><a class="site-nav__link" href="../status/">状态总览</a></li>
+          <li><a class="site-nav__link" href="../services/" aria-current="page">服务明细</a></li>
+          <li><a class="site-nav__link" href="../index.html">官网首页</a></li>
+          <li>
+            <a class="site-nav__link" href="https://skin.tlstudio.top/" target="_blank" rel="noopener noreferrer">
+              皮肤站<span class="sr-only">（在新窗口打开）</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+
+      <div class="site-nav__actions">
+        <button type="button" class="site-nav__icon-btn" data-theme-toggle
+                aria-label="切换主题（浅色 / 深色 / 跟随系统）" title="切换主题">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2"/><path d="M12 20v2"/>
+            <path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/>
+            <path d="M2 12h2"/><path d="M20 12h2"/>
+            <path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="container-wide services-main">
+      <noscript>
+        <div class="alert alert-warn" role="status">
+          <span class="alert-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>
+              <path d="M12 9v4"/><path d="M12 17h.01"/>
+            </svg>
+          </span>
+          <div class="alert-body">
+            <p class="alert-title">当前浏览器未启用 JavaScript</p>
+            <p class="alert-desc">
+              服务明细表由脚本从 API 拉取后渲染，禁用脚本时无法显示。请启用 JavaScript 后刷新，
+              或前往状态总览页查看整体状态说明。
+            </p>
+          </div>
+        </div>
+      </noscript>
+
+      <!-- =====================================================================
+         * 页头：标题 + 搜索 + 状态筛选
+         * ================================================================== -->
+      <div class="services-head">
+        <h1 class="services-head__title" id="services-title">服务状态明细</h1>
+        <p class="services-head__desc">
+          按分组列出每个组件的当前状态、响应延迟与今日 / 7 天 / 30 天 / 90 天可用率。
+          点击任意一行展开，可查看 90 天逐日柱条与响应时间折线，以及该组件最近的事件记录。
+        </p>
+      </div>
+
+      <div class="services-toolbar">
+        <div class="services-search" role="search" aria-label="按组件搜索">
+          <label class="sr-only" for="service-search">按组件名称搜索</label>
+          <span class="services-search__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
+          </span>
+          <input class="input" type="search" id="service-search" name="q" data-role="search"
+                 placeholder="搜索组件名称、描述或 ID（如 美国 CN2 GIA / mc-cn2）"
+                 autocomplete="off" spellcheck="false" enterkeyhint="search"
+                 aria-controls="services-table" aria-describedby="services-search-hint">
+          <p class="sr-only" id="services-search-hint">输入时实时过滤，可用键盘 Esc 清空搜索框</p>
+        </div>
+
+        <div class="services-filters" role="group" aria-labelledby="services-filter-label" data-role="filter-group">
+          <span class="services-filters__label" id="services-filter-label" aria-hidden="true">状态筛选</span>
+          <!-- aria-pressed 由脚本维护；初始「全部」为按下态 -->
+          <button type="button" class="chip" data-role="filter" data-filter="all"
+                  aria-pressed="true" aria-controls="services-table">全部</button>
+          <button type="button" class="chip" data-role="filter" data-filter="major_outage"
+                  aria-pressed="false" aria-controls="services-table">严重中断</button>
+          <button type="button" class="chip" data-role="filter" data-filter="partial_outage"
+                  aria-pressed="false" aria-controls="services-table">部分中断</button>
+          <button type="button" class="chip" data-role="filter" data-filter="degraded_performance"
+                  aria-pressed="false" aria-controls="services-table">性能下降</button>
+          <button type="button" class="chip" data-role="filter" data-filter="under_maintenance"
+                  aria-pressed="false" aria-controls="services-table">维护中</button>
+        </div>
+
+        <div class="services-toolbar__meta">
+          <p data-role="filter-count">正在统计组件…</p>
+          <p>最后更新：<time data-role="updated-time">--:--</time></p>
+          <button type="button" class="btn btn-sm" data-role="refresh" aria-controls="services-table">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
+              <path d="M21 3v5h-5"/>
+              <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
+              <path d="M8 16H3v5"/>
+            </svg>
+            <span>刷新</span>
+          </button>
+        </div>
+      </div>
+
+      <!--
+        柱条颜色分档（docs/STATUS-MODEL.md §5 原文口径，不要自行合并档位）：
+          100 与 ≥99.5 → ok；≥98 → warn；≥90 → degraded；<90 → down；null → 空柱
+      -->
+      <div class="services-legend">
+        <div class="legend legend--bordered" role="list" aria-label="可用率柱条图例">
+          <div class="legend__item" role="listitem" data-status="operational">
+            <span class="legend__swatch" aria-hidden="true"></span>
+            <span class="legend__label">≥ 99.5%</span>
+          </div>
+          <div class="legend__item" role="listitem">
+            <span class="legend__swatch legend__swatch--warn" aria-hidden="true"></span>
+            <span class="legend__label">≥ 98%</span>
+          </div>
+          <div class="legend__item" role="listitem">
+            <span class="legend__swatch legend__swatch--degraded" aria-hidden="true"></span>
+            <span class="legend__label">≥ 90%</span>
+          </div>
+          <div class="legend__item" role="listitem">
+            <span class="legend__swatch legend__swatch--down" aria-hidden="true"></span>
+            <span class="legend__label">&lt; 90%</span>
+          </div>
+          <div class="legend__item" role="listitem">
+            <span class="legend__swatch legend__swatch--empty" aria-hidden="true"></span>
+            <span class="legend__label">无采样</span>
+          </div>
+        </div>
+        <p class="services-legend__hint">柱条为 90 天逐日可用率，悬停或用 Tab 聚焦可看当天详情。</p>
+      </div>
+
+      <!-- =====================================================================
+         * 明细表挂载点
+         * 脚本请保持如下结构（status.css §11 的类名是跨文件契约，共 9 列）：
+         *   #services-table[aria-busy]          渲染完成后务必撤掉 aria-busy
+         *     .services-table-wrap[tabindex="0"][role="region"]   横向滚动容器（键盘可达）
+         *       table.services-table.services-table--sticky-first
+         *         thead > tr > th.services-table__col-{name,status,latency,num,events,action}
+         *         tbody[data-role="services-body"]
+         *           tr.services-table__group-row > th[scope="colgroup"][colspan="9"]
+         *           tr.component-row[data-status][aria-expanded][aria-controls="detail-<id>"]
+         *           tr > td[colspan="9"][data-role="detail-cell"] > div.component-detail#detail-<id>
+         * ================================================================== -->
+      <div id="services-table" aria-busy="true">
+        <!--
+          tabindex="0" + role="region"：窄屏时这张表要横向滚动，滚动容器必须能被键盘聚焦，
+          否则键盘用户永远看不到右边的可用率列（WCAG 2.1.1）。
+        -->
+        <div class="services-table-wrap" tabindex="0" role="region" aria-label="组件状态明细表">
+          <table class="services-table services-table--sticky-first">
+            <caption>
+              按分组列出每个组件的当前状态、响应延迟与可用率；点击行尾的展开按钮查看 90 天明细。
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" class="services-table__col-name">组件</th>
+                <th scope="col" class="services-table__col-status">状态</th>
+                <th scope="col" class="services-table__col-latency">延迟</th>
+                <th scope="col" class="services-table__col-num">今日</th>
+                <th scope="col" class="services-table__col-num">7 天</th>
+                <th scope="col" class="services-table__col-num">30 天</th>
+                <th scope="col" class="services-table__col-num">90 天</th>
+                <th scope="col" class="services-table__col-events">最近事件</th>
+                <th scope="col" class="services-table__col-action">
+                  <span class="sr-only">展开详情</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody data-role="services-body">
+              <tr class="services-table__loading-row">
+                <td colspan="9">
+                  <p class="sr-only">正在加载组件状态…</p>
+                  <div class="status-skeleton" aria-hidden="true">
+                    <div class="status-skeleton__row">
+                      <div class="status-skeleton__bar status-skeleton__bar--title"></div>
+                      <div class="status-skeleton__spacer"></div>
+                      <div class="status-skeleton__bar status-skeleton__bar--pill"></div>
+                      <div class="status-skeleton__bar status-skeleton__bar--num"></div>
+                    </div>
+                    <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--bars"></div></div>
+                    <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--line"></div></div>
+                    <div class="status-skeleton__row"><div class="status-skeleton__bar status-skeleton__bar--line"></div></div>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <p class="sr-only" id="services-announcer" role="status" aria-live="polite" aria-atomic="true"
+         data-role="announcer"></p>
+    </div>
+  </main>
+
+  <footer class="site-footer" data-role="site-footer">
+    <div class="site-footer__inner">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a class="footer-brand__head" href="../index.html">
+            <span class="site-nav__mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                   stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+                <path d="m3.3 7 8.7 5 8.7-5"/>
+                <path d="M12 22V12"/>
+              </svg>
+            </span>
+            <span>星河 NEWWORK</span>
+          </a>
+          <p class="footer-brand__desc">
+            一个由玩家共同维护的 Minecraft 服务器：Java 版外置登录、在线投影预览、完整服务状态监测。
+          </p>
+          <a class="footer-status" href="../status/" data-role="footer-status" data-status="unknown">
+            <span class="footer-status__dot" aria-hidden="true"></span>
+            <span data-role="footer-status-text">查看服务状态</span>
+          </a>
+        </div>
+
+        <nav class="footer-col" aria-labelledby="footer-site-title">
+          <h2 class="footer-col__title" id="footer-site-title">本站</h2>
+          <ul class="footer-links">
+            <li><a href="../status/">状态总览</a></li>
+            <li><a href="../services/">服务明细</a></li>
+            <li><a href="../index.html">官网首页</a></li>
+            <li>
+              <a href="https://skin.tlstudio.top/" target="_blank" rel="noopener noreferrer">
+                皮肤站<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+
+        <nav class="footer-col" aria-labelledby="footer-community-title">
+          <h2 class="footer-col__title" id="footer-community-title">社区</h2>
+          <ul class="footer-links">
+            <li>
+              <a href="#join" target="_blank" rel="noopener noreferrer">
+                1 群（主群）<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="#join" target="_blank" rel="noopener noreferrer">
+                2 群（二群）<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://space.bilibili.com/3493274618694180" target="_blank" rel="noopener noreferrer">
+                哔哩哔哩<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/OCE-MTXF" target="_blank" rel="noopener noreferrer">
+                GitHub<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+
+        <nav class="footer-col" aria-labelledby="footer-related-title">
+          <h2 class="footer-col__title" id="footer-related-title">相关</h2>
+          <ul class="footer-links">
+            <li><a href="../viewer/">投影预览</a></li>
+            <li><a href="../user/">用户中心</a></li>
+            <li>
+              <a href="https://www.minecraft.net/zh-hans" target="_blank" rel="noopener noreferrer">
+                Minecraft 官网<span class="sr-only">（在新窗口打开）</span>
+              </a>
+            </li>
+            <li><a href="#top">回到顶部</a></li>
+          </ul>
+        </nav>
+      </div>
+
+      <div class="footer-bottom">
+        <p class="footer-copy">© <span data-role="footer-year">2026</span> 星河 NEWWORK · 保留所有权利</p>
+        <ul class="footer-legal" aria-label="法律信息">
+          <li><a href="../status/">状态总览</a></li>
+          <li><a href="#top">回到顶部</a></li>
+        </ul>
+        <p class="footer-compliance">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+          </svg>
+          <span><span data-compliance>本站尚未填写备案信息。</span></span>
+        </p>
+      </div>
+    </div>
+
+    <!-- DEMO 角标（docs/STATUS-MODEL.md §8 强制）：overlays.css 提供样式，gate/ui.js 会复用同类节点 -->
+  </footer>
+
+  <!-- 页面唯一入口：表格渲染、搜索、筛选、展开与主题都由它接管 -->
+  <script type="module" src="../js/status/services-app.js"></script>
+</body>
+</html>

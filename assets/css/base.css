@@ -1,0 +1,874 @@
+/* ============================================================================
+ * @file    web/assets/css/base.css
+ * @depends tokens.css
+ *
+ * 基础层：reset / 规范化、元素默认排版、布局原语、少量工具类。
+ * 只使用 tokens.css 的变量，本文件不出现任何颜色字面量（打印块的「白底黑字」
+ * 也是通过覆盖 token 实现，而不是直接写颜色值）。
+ *
+ * 加载顺序约定：tokens.css → base.css → components.css → site/status/viewer/admin.css
+ *
+ * 三条实现原则（为什么这样写）：
+ *   1. 元素级默认样式统一包在 :where() 里 —— 特异性为 0，
+ *      于是 components.css / 页面样式里任何一个普通类选择器都能直接覆盖，
+ *      不需要 !important，也不用猜优先级。
+ *   2. 布局原语在前、工具类在后：同特异性时后写的生效，
+ *      所以 .gap-2 / .mt-4 能覆盖 .stack / .grid 的默认间距。
+ *   3. 动效偏好与打印放在文件末尾：它们是对前面所有规则的最终修正。
+ *
+ * 布局原语速查（其他模块直接用，不要各自再写一份）：
+ *   .container        最大 1200px，左右留白 --sp-4 / --sp-6 / --sp-8
+ *   .container-wide   最大 1440px
+ *   .container-narrow 最大 880px（长文、表单、登录页）
+ *   .grid             12 列栅格，gap 默认 --sp-6；
+ *                     子项用 .col-N / .col-sm-N / .col-md-N / .col-lg-N / .col-xl-N
+ *                     指定跨列，不加类默认跨满 12 列（单列堆叠）
+ *   .stack            纵向 flex，gap 默认 --sp-4
+ *   .cluster          横向 wrap、垂直居中，gap 默认 --sp-3
+ *   .center           水平+垂直居中（flex；文字居中请再叠 .text-center）
+ * ========================================================================== */
+
+/* ============================================================================
+ * 1. Reset / 规范化（modern-normalize 思路，自己实现，不引外部文件）
+ * ========================================================================== */
+
+/* border-box 是所有栅格/间距计算的前提，放最前面避免任何元素漏掉 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%; /* iOS 横屏不自动放大字号 */
+  text-size-adjust: 100%;
+  -moz-tab-size: 4;
+  tab-size: 4;
+  -webkit-tap-highlight-color: transparent; /* 触屏点按不再闪系统蓝块，焦点样式由 :focus-visible 统一负责 */
+  scroll-behavior: smooth;
+  /* 吸顶导航高度 + 余量：锚点跳转时标题不会被导航遮住 */
+  scroll-padding-top: calc(var(--nav-h) + var(--sp-4));
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh; /* 移动端地址栏收起时不会出现底部空白 */
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: var(--lh-base);
+  /* 长链接、长 ID、长文件名不撑破容器（后台日志/审计表尤其需要） */
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* 主题切换时平滑过渡，避免整页闪白；reduced-motion 下会被关闭 */
+  transition: background-color var(--dur-base) var(--ease-in-out),
+              color var(--dur-base) var(--ease-in-out);
+}
+
+main {
+  display: block; /* 兼容老内核，避免 main 被当成行内元素 */
+}
+
+/* 这里刻意只做 normalize 级的清理：不写 border，
+   否则这条 (0,0,1) 的规则会盖掉后面 :where(hr) 里 (0,0,0) 的 border-top，
+   分割线会直接消失。 */
+hr {
+  height: 0;
+  color: inherit;
+}
+
+abbr[title] {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+  cursor: help;
+}
+
+b,
+strong {
+  font-weight: var(--fw-bold);
+}
+
+small {
+  font-size: var(--fs-sm);
+}
+
+sub,
+sup {
+  position: relative;
+  font-size: 75%;
+  line-height: 0;
+  vertical-align: baseline;
+}
+
+sub {
+  bottom: -0.25em;
+}
+
+sup {
+  top: -0.5em;
+}
+
+/* 只统一字体族，不在这里设 font-size：
+   否则这条 (0,0,1) 的规则会盖掉后面 :where(code) / :where(pre) 的字号。
+   指定了具体字体族后，浏览器针对 generic monospace 的「自动缩字号」也不会再生效。 */
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--font-mono);
+}
+
+table {
+  border-color: inherit;
+  text-indent: 0;
+}
+
+/* 表单控件默认不继承字体，这里统一回继承，组件层只管外观 */
+button,
+input,
+optgroup,
+select,
+textarea {
+  margin: 0;
+  font-family: inherit;
+  font-size: 100%;
+  line-height: 1.15;
+}
+
+button,
+[type="button"],
+[type="reset"],
+[type="submit"] {
+  -webkit-appearance: button;
+}
+
+button,
+select {
+  text-transform: none;
+}
+
+::-moz-focus-inner {
+  padding: 0;
+  border-style: none;
+}
+
+fieldset {
+  min-width: 0; /* 否则 fieldset 在 flex/grid 里无法收缩 */
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  display: table; /* fieldset 内 legend 用 table 才能正常参与宽度计算 */
+  max-width: 100%;
+  padding: 0;
+  color: inherit;
+}
+
+[type="checkbox"],
+[type="radio"] {
+  padding: 0;
+}
+
+[type="search"] {
+  -webkit-appearance: textfield;
+  outline-offset: -2px;
+}
+
+::-webkit-search-decoration {
+  -webkit-appearance: none;
+}
+
+::-webkit-file-upload-button {
+  -webkit-appearance: button;
+  font: inherit;
+}
+
+::file-selector-button {
+  font: inherit;
+}
+
+::-webkit-inner-spin-button,
+::-webkit-outer-spin-button {
+  height: auto;
+}
+
+progress {
+  vertical-align: baseline;
+}
+
+summary {
+  display: list-item;
+  cursor: pointer;
+}
+
+textarea {
+  resize: vertical; /* 默认只允许纵向拉伸，避免横向拉伸破坏布局 */
+}
+
+/* hidden 属性必须能压过组件里设置的 display:flex/grid，否则显隐会失效 */
+[hidden],
+template {
+  display: none !important;
+}
+
+:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* ============================================================================
+ * 2. 排版（标题 / 正文 / 链接 / 列表 / 代码 / 分割线 / 引用）
+ * ========================================================================== */
+
+:where(h1, h2, h3, h4, h5, h6) {
+  margin: 0 0 0.5em;
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-tight);
+  color: var(--text-strong);
+  letter-spacing: var(--tracking-tight);
+  text-wrap: balance; /* 标题断行更均匀；不支持的浏览器自动忽略 */
+}
+
+/* 字号用 clamp + token 端点：小屏不挤、大屏不失控，且始终落在设计标尺上 */
+:where(h1) {
+  font-size: clamp(var(--fs-3xl), 4vw, var(--fs-5xl));
+}
+
+:where(h2) {
+  font-size: clamp(var(--fs-2xl), 3.2vw, var(--fs-4xl));
+}
+
+:where(h3) {
+  font-size: clamp(var(--fs-xl), 2.4vw, var(--fs-3xl));
+}
+
+:where(h4) {
+  font-size: var(--fs-xl);
+}
+
+:where(h5) {
+  font-size: var(--fs-lg);
+}
+
+:where(h6) {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-wide);
+}
+
+:where(p) {
+  margin: 0 0 var(--sp-4);
+  text-wrap: pretty; /* 避免行末孤字 */
+}
+
+/* 块级元素收尾不留空白：卡片、弹层里直接塞内容时不用再手动清 margin */
+:where(p, ul, ol, dl, blockquote, pre, figure, table, fieldset):last-child {
+  margin-bottom: 0;
+}
+
+:where(a) {
+  color: var(--text-brand);
+  text-decoration: none;
+  transition: color var(--dur-fast) var(--ease-in-out),
+              opacity var(--dur-fast) var(--ease-in-out);
+}
+
+:where(a):hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+:where(a):active {
+  opacity: 0.85;
+}
+
+/* 正文段落里的链接强制带下划线：只靠颜色区分不满足 WCAG 1.4.1。
+   刻意排除 li —— 导航和列表型入口链接不需要下划线。 */
+:where(p, blockquote, dd, figcaption, td) a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+:where(ul, ol) {
+  margin: 0 0 var(--sp-4);
+  padding-left: 1.35em;
+}
+
+:where(ul ul, ul ol, ol ul, ol ol) {
+  margin-block: 0.35em 0;
+}
+
+:where(li) {
+  margin-block: 0.25em;
+}
+
+:where(li):last-child {
+  margin-bottom: 0;
+}
+
+::marker {
+  color: var(--text-subtle);
+}
+
+:where(dl) {
+  margin: 0 0 var(--sp-4);
+}
+
+:where(dt) {
+  font-weight: var(--fw-semibold);
+  color: var(--text-strong);
+}
+
+:where(dd) {
+  margin: 0 0 var(--sp-2) var(--sp-4);
+}
+
+:where(code, kbd, samp) {
+  padding: 0.1em 0.35em;
+  font-size: 0.92em;
+  word-break: break-word;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+}
+
+:where(kbd) {
+  border-bottom-width: 2px; /* 键帽的立体感，不额外加色 */
+}
+
+:where(pre) {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-4);
+  overflow: auto;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  tab-size: 2;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  -webkit-overflow-scrolling: touch;
+}
+
+/* pre 里的行内代码块不再叠一层背景和边框，否则会出现「框里套框」 */
+:where(pre code, pre kbd, pre samp) {
+  padding: 0;
+  font-size: inherit;
+  background: none;
+  border: 0;
+}
+
+:where(hr) {
+  margin-block: var(--sp-6);
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+:where(blockquote) {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-2) 0 var(--sp-2) var(--sp-4);
+  color: var(--text-muted);
+  border-left: 3px solid var(--brand-500);
+}
+
+:where(blockquote) > :last-child {
+  margin-bottom: 0;
+}
+
+:where(blockquote cite) {
+  display: block;
+  margin-top: var(--sp-2);
+  font-size: var(--fs-sm);
+  font-style: normal;
+  color: var(--text-subtle);
+}
+
+:where(figure) {
+  margin: 0 0 var(--sp-4);
+}
+
+:where(figcaption) {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+:where(address) {
+  font-style: normal;
+}
+
+:where(mark) {
+  padding: 0.05em 0.2em;
+  color: var(--text-strong);
+  background-color: var(--accent-200);
+  border-radius: var(--radius-xs);
+}
+
+:where(ins) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+:where(del) {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+/* 选中色在亮/暗两套主题下都要保证可读：
+   brand-500 底 + text-inverse 字，暗色模式下 text-inverse 会自动变成深色 */
+::selection {
+  color: var(--text-inverse);
+  background-color: var(--brand-500);
+}
+
+/* ============================================================================
+ * 3. 媒体与嵌入内容
+ * ========================================================================== */
+
+img,
+svg,
+video,
+canvas,
+audio,
+iframe,
+embed,
+object {
+  display: block;
+  max-width: 100%;
+}
+
+img,
+video,
+canvas {
+  height: auto; /* 配合 max-width 防止图片被拉扁 */
+}
+
+img {
+  border-style: none; /* 老内核里 <a><img></a> 会出现边框 */
+}
+
+/* 表单占位符统一用弱化色，组件层改字号即可，不必重复设色 */
+::placeholder {
+  color: var(--text-subtle);
+  opacity: 1; /* Firefox 默认降低透明度，会让占位符对比度过低 */
+}
+
+/* ============================================================================
+ * 4. 焦点可见性
+ * 键盘用户唯一可靠的定位依据：既有实色 outline（不会被组件的 box-shadow 覆盖掉），
+ * 又有 tokens 里的柔光环（--shadow-focus），两者叠加在深浅色下都够醒目。
+ * ========================================================================== */
+
+:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+  box-shadow: var(--shadow-focus);
+}
+
+/* 鼠标点击不显示焦点环，键盘操作保留（浏览器原生行为，此处仅显式声明意图） */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ============================================================================
+ * 5. 滚动条（WebKit + Firefox 双实现）
+ * ========================================================================== */
+
+html {
+  scrollbar-width: thin; /* 属性可继承，页面内所有滚动容器自动生效 */
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+/* 透明边框 + content-box 裁切：滑块两侧留出空隙，视觉上更细 */
+::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  background-clip: content-box;
+  border: 2px solid transparent;
+  border-radius: var(--radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-subtle);
+}
+
+::-webkit-scrollbar-corner {
+  background-color: transparent;
+}
+
+/* ============================================================================
+ * 6. 布局原语
+ * ========================================================================== */
+
+.container,
+.container-wide,
+.container-narrow {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--sp-4);
+}
+
+.container {
+  max-width: var(--container);
+}
+
+.container-wide {
+  max-width: var(--container-wide);
+}
+
+.container-narrow {
+  max-width: var(--container-narrow);
+}
+
+@media (min-width: 768px) {
+  .container,
+  .container-wide,
+  .container-narrow {
+    padding-inline: var(--sp-6);
+  }
+}
+
+@media (min-width: 1280px) {
+  .container,
+  .container-wide,
+  .container-narrow {
+    padding-inline: var(--sp-8);
+  }
+}
+
+/* --- 12 列栅格 ---------------------------------------------------------------
+ * 子项通过 --span 自定义属性声明跨列数，而不是让每个类都去写 grid-column，
+ * 这样断点覆盖只需改一个数字，也不会和 .grid 的默认值打架。
+ * minmax(0, 1fr) + 子项 min-width:0 是长内容（表格、代码、URL）不撑破栅格的关键。
+ * -------------------------------------------------------------------------- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--sp-6);
+}
+
+.grid > * {
+  min-width: 0;
+  grid-column: span var(--span, 12);
+}
+
+.col-1 { --span: 1; }
+.col-2 { --span: 2; }
+.col-3 { --span: 3; }
+.col-4 { --span: 4; }
+.col-5 { --span: 5; }
+.col-6 { --span: 6; }
+.col-7 { --span: 7; }
+.col-8 { --span: 8; }
+.col-9 { --span: 9; }
+.col-10 { --span: 10; }
+.col-11 { --span: 11; }
+.col-12 { --span: 12; }
+
+/* sm ≥ 640 */
+@media (min-width: 640px) {
+  .col-sm-1 { --span: 1; }
+  .col-sm-2 { --span: 2; }
+  .col-sm-3 { --span: 3; }
+  .col-sm-4 { --span: 4; }
+  .col-sm-5 { --span: 5; }
+  .col-sm-6 { --span: 6; }
+  .col-sm-7 { --span: 7; }
+  .col-sm-8 { --span: 8; }
+  .col-sm-9 { --span: 9; }
+  .col-sm-10 { --span: 10; }
+  .col-sm-11 { --span: 11; }
+  .col-sm-12 { --span: 12; }
+}
+
+/* md ≥ 768 */
+@media (min-width: 768px) {
+  .col-md-1 { --span: 1; }
+  .col-md-2 { --span: 2; }
+  .col-md-3 { --span: 3; }
+  .col-md-4 { --span: 4; }
+  .col-md-5 { --span: 5; }
+  .col-md-6 { --span: 6; }
+  .col-md-7 { --span: 7; }
+  .col-md-8 { --span: 8; }
+  .col-md-9 { --span: 9; }
+  .col-md-10 { --span: 10; }
+  .col-md-11 { --span: 11; }
+  .col-md-12 { --span: 12; }
+}
+
+/* lg ≥ 1024 */
+@media (min-width: 1024px) {
+  .col-lg-1 { --span: 1; }
+  .col-lg-2 { --span: 2; }
+  .col-lg-3 { --span: 3; }
+  .col-lg-4 { --span: 4; }
+  .col-lg-5 { --span: 5; }
+  .col-lg-6 { --span: 6; }
+  .col-lg-7 { --span: 7; }
+  .col-lg-8 { --span: 8; }
+  .col-lg-9 { --span: 9; }
+  .col-lg-10 { --span: 10; }
+  .col-lg-11 { --span: 11; }
+  .col-lg-12 { --span: 12; }
+}
+
+/* xl ≥ 1280 */
+@media (min-width: 1280px) {
+  .col-xl-1 { --span: 1; }
+  .col-xl-2 { --span: 2; }
+  .col-xl-3 { --span: 3; }
+  .col-xl-4 { --span: 4; }
+  .col-xl-5 { --span: 5; }
+  .col-xl-6 { --span: 6; }
+  .col-xl-7 { --span: 7; }
+  .col-xl-8 { --span: 8; }
+  .col-xl-9 { --span: 9; }
+  .col-xl-10 { --span: 10; }
+  .col-xl-11 { --span: 11; }
+  .col-xl-12 { --span: 12; }
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+/* 允许子项在 flex 列里收缩，长文本/表格不会把容器顶宽 */
+.stack > * {
+  min-width: 0;
+}
+
+.cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ============================================================================
+ * 7. 工具类（刻意克制：只保留最高频的几个，其余交给组件层）
+ * ========================================================================== */
+
+/* 屏幕阅读器可见、视觉隐藏；不改变布局，不会像 display:none 那样丢失可访问性 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.text-muted {
+  color: var(--text-muted);
+}
+
+.text-center {
+  text-align: center;
+}
+
+.flex {
+  display: flex;
+}
+
+.gap-2 {
+  gap: var(--sp-2);
+}
+
+.gap-3 {
+  gap: var(--sp-3);
+}
+
+.gap-4 {
+  gap: var(--sp-4);
+}
+
+.gap-6 {
+  gap: var(--sp-6);
+}
+
+.mt-0 { margin-top: var(--sp-0); }
+.mt-2 { margin-top: var(--sp-2); }
+.mt-3 { margin-top: var(--sp-3); }
+.mt-4 { margin-top: var(--sp-4); }
+.mt-6 { margin-top: var(--sp-6); }
+.mt-8 { margin-top: var(--sp-8); }
+
+.mb-0 { margin-bottom: var(--sp-0); }
+.mb-2 { margin-bottom: var(--sp-2); }
+.mb-3 { margin-bottom: var(--sp-3); }
+.mb-4 { margin-bottom: var(--sp-4); }
+.mb-6 { margin-bottom: var(--sp-6); }
+.mb-8 { margin-bottom: var(--sp-8); }
+
+/* min-width:0 是 flex 子项能省略号截断的前提，缺了它 ellipsis 永远不生效 */
+.truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 放在最后：与 .flex/.grid 同时使用时以隐藏为准 */
+.hidden {
+  display: none;
+}
+
+/* ============================================================================
+ * 8. 减少动效偏好
+ * 系统开了「减少动态效果」时不只关过渡，还要把入场动画的初始隐藏态直接跳到终态，
+ * 否则可能出现「元素永远停在 opacity:0」的不可见内容。
+ * ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-delay: -1ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* ============================================================================
+ * 9. 打印
+ * 「白底黑字」通过覆盖 token 实现（本文件禁止颜色字面量），
+ * 这样组件里所有 var(--bg) / var(--text) 引用都会自动变成打印友好的配色。
+ * ========================================================================== */
+
+@media print {
+  /* 同时命中 :root 与 html[data-theme="dark"]，否则暗色模式下的 token 会漏到纸上 */
+  :root,
+  html[data-theme="dark"] {
+    --bg: var(--gray-0);
+    --bg-subtle: var(--gray-0);
+    --bg-muted: var(--gray-50);
+    --bg-elevated: var(--gray-0);
+    --bg-inverse: var(--gray-0);
+    --surface-card: var(--gray-0);
+    --surface-hover: var(--gray-0);
+
+    --text: var(--gray-950);
+    --text-strong: var(--gray-950);
+    --text-muted: var(--gray-700);
+    --text-subtle: var(--gray-600);
+    --text-brand: var(--gray-950);
+    --text-inverse: var(--gray-0);
+
+    --border: var(--gray-300);
+    --border-strong: var(--gray-400);
+    --border-subtle: var(--gray-200);
+
+    /* 纸张上阴影只会变成灰糊，直接去掉 */
+    --shadow-1: none;
+    --shadow-2: none;
+    --shadow-3: none;
+    --shadow-4: none;
+    --shadow-inset: none;
+    --grad-brand: none;
+    --grad-card: none;
+    --grad-hero: none;
+
+    color-scheme: light;
+  }
+
+  @page {
+    margin: 16mm 14mm;
+  }
+
+  html {
+    scroll-behavior: auto;
+    background: var(--bg);
+  }
+
+  body {
+    min-height: 0;
+    font-size: var(--fs-sm); /* 正文 13px 在 A4 上比 14px 更省纸、更易读 */
+    color: var(--text) !important;
+    background: var(--bg) !important;
+    transition: none;
+  }
+
+  /* 导航、角标、弹层、Toast 都不该出现在纸上 */
+  nav,
+  [role="navigation"],
+  header[role="banner"],
+  [data-role="demo-badge"],
+  [role="dialog"],
+  [role="tooltip"],
+  .toast-container,
+  .no-print {
+    display: none !important;
+  }
+
+  a {
+    color: var(--text);
+    text-decoration: underline;
+  }
+
+  /* 正文里的外链把地址打出来，纸质件上才能溯源 */
+  main a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: var(--fs-2xs);
+    color: var(--text-muted);
+    word-break: break-all;
+  }
+
+  :where(h1, h2, h3, h4) {
+    break-after: avoid-page;
+    page-break-after: avoid; /* 标题不落在页尾 */
+  }
+
+  :where(p, blockquote, pre, tr, img, figure) {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  :where(img, svg) {
+    max-width: 100% !important;
+  }
+
+  .sr-only {
+    display: none; /* 纸面上没有屏幕阅读器，隐藏文字只会变成噪音 */
+  }
+}
